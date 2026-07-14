@@ -2,10 +2,10 @@
   "hooks": {
     "postToolUse": [
       {
-        "command": "memphis gate  # memphis-managed",
+        "command": "pyra gate  # pyra-managed",
         "matcher": "fs_write"
       }
     ]
   },
-  "name": "memphis"
+  "name": "pyra"
 }

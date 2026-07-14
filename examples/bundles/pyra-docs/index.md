@@ -1,9 +1,9 @@
 ---
 okf_version: "1.0"
 ---
-# Memphis Documentation
+# Pyra Documentation
 
-Welcome to the Memphis documentation bundle. This bundle contains guides and references for using Memphis to convert documentation into Open Knowledge Format bundles.
+Welcome to the Pyra documentation bundle. This bundle contains guides and references for using Pyra to convert documentation into Open Knowledge Format bundles.
 
 ## Contents
 

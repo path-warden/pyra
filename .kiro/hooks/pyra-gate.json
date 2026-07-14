@@ -1,11 +1,11 @@
 {
   "action": {
-    "command": "memphis gate",
+    "command": "pyra gate",
     "type": "command"
   },
-  "description": "Gate Canon on save (memphis-managed)",
+  "description": "Gate Canon on save (pyra-managed)",
   "enabled": true,
   "matcher": "(^|/)(canon|specs|\\.kiro/specs)/.*\\.md$",
-  "name": "memphis-gate",
+  "name": "pyra-gate",
   "trigger": "PostFileSave"
 }

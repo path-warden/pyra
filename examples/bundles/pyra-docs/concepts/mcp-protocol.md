@@ -11,9 +11,9 @@ tags:
 
 The Model Context Protocol (MCP) is a standard for AI agents to interact with external tools and data sources.
 
-## How Memphis Uses MCP
+## How Pyra Uses MCP
 
-Memphis serves OKF bundles through an MCP stdio server, exposing tools that AI agents can use:
+Pyra serves OKF bundles through an MCP stdio server, exposing tools that AI agents can use:
 
 ### Available Tools
 
@@ -32,7 +32,7 @@ Add to your MCP client config:
 {
   "mcpServers": {
     "my-docs": {
-      "command": "memphis",
+      "command": "pyra",
       "args": ["serve", "./my-bundle", "--mcp"]
     }
   }
