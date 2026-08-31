@@ -207,7 +207,7 @@ func writePrivateJSON(path string, v any) error {
 		return err
 	}
 	tmpName := tmp.Name()
-	defer os.Remove(tmpName)
+	defer func() { _ = os.Remove(tmpName) }()
 	if err = tmp.Chmod(0600); err == nil {
 		_, err = tmp.Write(b)
 	}

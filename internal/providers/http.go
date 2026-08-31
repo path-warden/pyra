@@ -119,7 +119,9 @@ func (p *adapter) call(ctx context.Context, op, path string, body any) ([]byte, 
 			return nil, 0, &Error{Provider: p.cfg.Provider, Operation: op, Err: err}
 		}
 		data, readErr := io.ReadAll(io.LimitReader(resp.Body, p.cfg.MaxResponseBytes+1))
-		resp.Body.Close()
+		if closeErr := resp.Body.Close(); readErr == nil {
+			readErr = closeErr
+		}
 		cancel()
 		if int64(len(data)) > p.cfg.MaxResponseBytes {
 			return nil, resp.StatusCode, &Error{Provider: p.cfg.Provider, Operation: op, StatusCode: resp.StatusCode, Err: errors.New("response exceeds limit")}

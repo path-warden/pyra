@@ -130,9 +130,9 @@ Supported languages by default (to keep the binary size small):
 - Java
 - Rust
 
-Additional languages require building from source (see Instalation below).
+Additional languages require building from source (see [Installation](#installation) below).
 
-Repository indexing, risk/health analysis, knowledge generation, coverage, security scanning, workspaces, HTTP/dashboard, provider configuration, and the 17 read-only MCP compatibility tools are documented in [Repository intelligence](docs/intelligence.md).
+Repository indexing, evidence-backed retrieval, knowledge generation, analysis, coverage, security scanning, workspaces, HTTP/dashboard access, provider configuration, and editor/client integrations are covered in [Repository intelligence](#repository-intelligence).
 
 ### How Canon maps to code (grounding)
 
@@ -149,6 +149,137 @@ symbol    go:internal/cache/store.go#Put@42     ──whose?──►   OKF-… 
 ```
 
 So a decision can point at the exact function that implements it; an agent can ask *"which decisions govern this symbol?"* before changing it; and a reviewer can see when an artifact's cited code has drifted out from under it. Authority and implementation stay tied together. **Canon is the memory, the symbol-id is the anchor into live code, and both live in one binary.**
+
+---
+
+## Repository intelligence
+
+Pyra can build a deterministic, repository-scoped intelligence snapshot alongside its authority layer. The snapshot powers search, answers, dependency analysis, knowledge pages, coverage queries, security scans, workspaces, and service integrations without changing Canon.
+
+This boundary is deliberate:
+
+- Canon remains the only authority consumed by `pyra gate`.
+- Derived data lives under `.pyra/intelligence/` and can be rebuilt or deleted.
+- Every result reports repository identity, revision, freshness, authority, and evidence.
+- Generated and inferred content is labeled as such; it is never presented as Accepted Canon.
+- Indexing is offline by default, honors repository ignore rules, and excludes `.git`, `.pyra`, and `node_modules`.
+
+### Initialize and query a repository
+
+```bash
+# Build the initial immutable snapshot.
+pyra intel init --root .
+
+# Deterministic retrieval over paths, symbols, and source.
+pyra intel search "authentication middleware" --root .
+pyra intel symbol "ValidateToken" --root .
+pyra intel context "internal/auth/session.go" --root .
+
+# Evidence-bounded answers and relationship explanations.
+pyra intel ask "Where is session expiry enforced?" --root .
+pyra intel why "ValidateToken" --root .
+
+# Inspect freshness and configuration problems.
+pyra status --root .
+pyra doctor --root .
+```
+
+Use `--json` on query and lifecycle commands for automation. Query results include stable evidence locations and provenance rather than uncited prose.
+
+```bash
+pyra intel update --root .       # incremental refresh
+pyra intel augment path/to/file --root .
+pyra intel watch --root .        # bounded, debounced watcher
+pyra intel reindex --root .      # full rebuild
+```
+
+`pyra intel delete` and `pyra intel uninstall` preview their changes by default. Pass `--apply` only after reviewing the plan. Neither command removes Canon.
+
+### Knowledge, analysis, coverage, and security
+
+```bash
+# Generate deterministic repository knowledge pages.
+pyra intel knowledge generate --root .
+pyra intel knowledge export overview --root .
+
+# Existing analysis commands consume the shared repository evidence.
+pyra risk --store .
+pyra health .
+pyra dead-code .
+
+pyra intel coverage import coverage.lcov --root .
+pyra intel coverage report --root .
+pyra intel impacted-tests internal/auth/session.go:40-75 --root .
+
+# Scan the working tree or bounded git history. Matches are redacted.
+pyra intel security scan --root .
+pyra intel security history --root .
+```
+
+Coverage import accepts LCOV, Cobertura, and JaCoCo data. Security results contain redacted previews and fingerprints, never raw matched secrets. Scans are bounded by file, byte, worker, and history limits and do not follow symlinks.
+
+### Optional generated prose and semantic retrieval
+
+Structural generation and deterministic retrieval require no provider. To opt into hosted prose generation or embeddings, name the provider, model, and environment variable that holds the credential:
+
+```bash
+export PYRA_PROVIDER_TOKEN='replace-with-provider-token'
+pyra intel knowledge generate \
+  --root . \
+  --provider openai \
+  --model gpt-4.1-mini \
+  --credential-env PYRA_PROVIDER_TOKEN
+```
+
+Adapters are available for OpenAI, OpenRouter, Anthropic, Gemini, local, and OpenAI-compatible endpoints. Credentials are resolved from the environment at request time and are not written to repository state, output, logs, or the usage ledger. Hosted custom endpoints require HTTPS and reject literal private, loopback, and link-local addresses; use the `local` adapter for private endpoints.
+
+### Authenticated HTTP API and dashboard
+
+HTTP serving requires a bearer token supplied through an environment variable:
+
+```bash
+export PYRA_API_TOKEN='replace-with-a-long-random-token'
+pyra serve . \
+  --http \
+  --listen 127.0.0.1:7331 \
+  --auth-token-env PYRA_API_TOKEN
+```
+
+Open `http://127.0.0.1:7331/dashboard`. The dashboard requests the token after the first unauthorized API response and keeps it only in page memory.
+
+The versioned API is under `/v1/` and covers status, refresh, query, analysis, knowledge, coverage, security, workspace, provider, and lifecycle operations. Request bodies and execution time are bounded. Loopback is the safe default; non-loopback listeners require explicit TLS configuration.
+
+The default stdio mode remains available for local MCP clients:
+
+```bash
+pyra serve . --mcp
+```
+
+It exposes the existing authority and code-intelligence tools plus 17 read-only repository-intelligence tools for answers, context, symbols, search, risk, health, architecture, dependency paths, execution flows, blast radius, conformance, repository lists, and reviewable refactoring proposals.
+
+### Multi-repository workspaces
+
+Workspace membership is explicit and confined to a declared root:
+
+```bash
+pyra workspace create --root /work
+pyra workspace add service-a /work/service-a --root /work
+pyra workspace add service-b /work/service-b --root /work
+pyra workspace update --root /work
+pyra workspace query "ValidateToken" --root /work
+```
+
+Federated queries use bounded concurrency, attribute every result or failure to its repository, and preserve partial failures. Canonical path checks reject duplicate identities, escaping paths, and unsafe symlinks. Workspace analysis also covers explicit cross-repository edges, cycles, conformance, and external dead-code consumers.
+
+### TypeScript, VS Code, agents, and plugins
+
+- `clients/typescript/` contains the versioned `@pyra/intelligence-client` contracts for `/v1/`.
+- `editors/vscode/` contains the **Pyra Intelligence** extension for VS Code 1.100 or newer. It provides connection status, search, file context, diagnostics, and an explicit local-server command.
+- `pyra agents`, `pyra hooks`, and `pyra intel distill` manage bounded agent, hook, and subprocess integrations.
+- Claude and Codex plugin assets are under `plugins/`.
+- Release/container packaging runs as a non-root user and keeps repository state in the configured volume.
+
+For the complete capability matrix, provider behavior, transport security rules, and packaging notes, see [`docs/intelligence.md`](docs/intelligence.md).
 
 ---
 
@@ -467,6 +598,23 @@ Per-file **health scoring** across three signals — **defect risk · maintainab
 
 The roster (~28 markers) spans **structural** (cyclomatic complexity, nesting, `god_class`/`god_file`, LCOM4 cohesion, …), **organizational** (churn, change entropy, co-change scatter, ownership risk, prior defects, …), **duplication** (Rabin–Karp clone detection), **coverage** (when a report is supplied), and pyra-unique **governance** markers — `ungoverned_hotspot` (a churn hotspot with no governing Canon), `stale_governance`, and `contradictory_decision`. Each file starts at 10 and biomarkers deduct under per-category caps.
 
+### Repository intelligence
+
+The derived intelligence layer is optional and never changes Canon. Store-scoped commands accept `--root` (default `.`); query and report commands accept `--json`.
+
+| Command family | Purpose |
+|---|---|
+| `pyra intel init`, `update`, `augment`, `reindex`, `watch` | Build and incrementally maintain the immutable repository snapshot. |
+| `pyra status`, `pyra doctor` | Report availability, revision, freshness, counts, and actionable configuration or corruption problems. |
+| `pyra intel search`, `symbol`, `context`, `why`, `ask`, `saved` | Retrieve evidence, explain relationships, answer bounded questions, and manage saved items. |
+| `pyra intel knowledge generate`, `expand`, `corrections`, `export`, `style`, `styles` | Build, refine, render, and export deterministic or provider-assisted knowledge pages. |
+| `pyra intel coverage import`, `pyra intel coverage report`, `pyra intel impacted-tests` | Persist normalized coverage and report measured and graph-inferred impacted tests separately. |
+| `pyra intel security scan`, `pyra intel security history` | Run bounded, symlink-safe scans with redacted findings over the working tree or git history. |
+| `pyra workspace create`, `pyra workspace add`, `pyra workspace remove`, `pyra workspace update`, `pyra workspace query` | Manage explicit repository membership and bounded federated queries. |
+| `pyra auth login`, `pyra auth logout`, `pyra auth whoami`; `pyra telemetry`; `pyra whats-new` | Manage remote identity, explicit telemetry consent, and packaged offline release notes. |
+| `pyra intel costs` | Read the private provider usage ledger, which stores counts and estimated cost but no prompts or source. |
+| `pyra intel delete`, `uninstall` | Preview removal of derived state or managed integration files; require `--apply` to execute. |
+
 ### Automation (event hooks)
 
 | Command | Purpose |
@@ -482,7 +630,7 @@ Surfaces written: git (`.git/hooks/`), Claude Code (`.claude/settings.json` Post
 | Command | Purpose |
 |---|---|
 | `pyra rebuild [store]` | Regenerate derived indexes (full-text search + relationship graph) from the Markdown source of truth. |
-| `pyra serve <store>` | Serve the store over MCP. Flags: `--mcp` (default), `--name`, `--max-result-chars`. |
+| `pyra serve <store>` | Serve authority and repository intelligence. Stdio MCP is the default (`--mcp`). HTTP uses `--http`, `--listen`, and required `--auth-token-env`; non-loopback HTTP additionally requires `--tls-cert` and `--tls-key`. |
 | `pyra export [store]` | Export Reference knowledge for scale-out (documents/graph). |
 | `pyra demo` | Run an offline demo with a bundled example. |
 
@@ -532,6 +680,28 @@ For teams that also want a large docs corpus searchable as agent memory. These p
 |---|---|
 | `code_for_artifact` | The current source for every symbol-id a Canon artifact cites; lists any that no longer resolve. |
 | `artifacts_for_symbol` | The Canon artifacts that reference a given symbol-id or file. |
+
+### Repository intelligence
+
+These read-only tools share the same evidence, provenance, freshness, authority, limit, and typed-error contracts:
+
+| Tool | Returns |
+|---|---|
+| `get_answer` | An evidence-bounded answer with citations and retrieval quality. |
+| `get_context` (extended) | Adds bounded repository evidence while preserving its Canon-first authority behavior. |
+| `get_symbol` | A symbol and its repository-attributed evidence. |
+| `search_codebase` | Deterministic lexical, structural, or hybrid repository search. |
+| `get_risk` / `get_change_risk` | Evidence-backed target risk or advisory risk for a proposed change. |
+| `get_why` | Ranked evidence explaining a code or architecture relationship. |
+| `get_overview` | Repository overview from the current immutable snapshot. |
+| `get_dead_code` / `get_health` | Dead-code confidence and repository-health results. |
+| `list_repos` | Explicit workspace repositories and their identities. |
+| `get_architecture` | Explained modules, dependencies, cycles, and architecture metrics. |
+| `get_blast_radius` | Bounded reverse-dependency traversal from a target. |
+| `get_dependency_path` | An evidence-backed path between dependency nodes. |
+| `get_execution_flows` | Ranked, bounded execution-flow candidates. |
+| `generate_refactoring_code` | A review-only unified diff proposal; it never edits source. |
+| `get_conformance` | Repository conformance findings with evidence and trust labels. |
 
 ### Git intelligence
 
@@ -587,7 +757,7 @@ For teams that also want a large docs corpus searchable as agent memory. These p
 
 ## Appendix: Reference tier and OKF format
 
-The Reference tier is optional supporting material (abundant, summarized, searchable) rendered as an **Open Knowledge Format** (OKF) bundle: human- and agent-readable Markdown with YAML frontmatter, exchangeable without a central registry ([What is OKF?cccccbhdfjdlr](https://openknowledgeformat.com/what-is-okf)). It is the right tool when you want a large docs corpus usable as agent memory without standing up a vector store.
+The Reference tier is optional supporting material (abundant, summarized, searchable) rendered as an **Open Knowledge Format** (OKF) bundle: human- and agent-readable Markdown with YAML frontmatter, exchangeable without a central registry ([What is OKF?](https://openknowledgeformat.com/what-is-okf)). It is the right tool when you want a large docs corpus usable as agent memory without standing up a vector store.
 
 ### Retrofit an existing repository (Reference-only)
 

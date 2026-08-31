@@ -13,6 +13,8 @@ import (
 	"strings"
 
 	"github.com/chasedputnam/pyra/internal/intelligence"
+	"golang.org/x/text/cases"
+	"golang.org/x/text/language"
 )
 
 type PageKind string
@@ -96,7 +98,7 @@ func title(k PageKind) string {
 		return "Dependencies"
 	}
 	s := strings.ReplaceAll(string(k), "_", " ")
-	return strings.Title(s)
+	return cases.Title(language.English).String(s)
 }
 
 // PageKind is retained as a small compatibility helper for callers constructing dynamic kinds.

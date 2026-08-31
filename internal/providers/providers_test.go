@@ -6,7 +6,6 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -85,8 +84,7 @@ func TestProviderUnavailableAndNoCredentialPersistence(t *testing.T) {
 		t.Fatalf("err=%v", err)
 	}
 	const env = "PYRA_PROVIDER_TEST_SECRET"
-	_ = os.Setenv(env, "secret")
-	defer os.Unsetenv(env)
+	t.Setenv(env, "secret")
 	p, err := New(Config{Provider: "local", Model: "m", Endpoint: "http://127.0.0.1:1", CredentialRef: env}, EnvCredentials{}, nil)
 	if err != nil {
 		t.Fatal(err)

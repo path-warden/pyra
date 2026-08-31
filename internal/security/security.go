@@ -141,9 +141,12 @@ func Scan(ctx context.Context, c Config) (Result, error) {
 			return nil
 		}
 		fs := scanReader(ctx, f, rel, c.MaxFileBytes)
-		f.Close()
+		closeErr := f.Close()
 		if fs.err != nil {
 			return fs.err
+		}
+		if closeErr != nil {
+			return closeErr
 		}
 		out = append(out, fs.findings...)
 		return nil

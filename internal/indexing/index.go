@@ -117,7 +117,10 @@ func (s *Store) Publish(ctx context.Context, snap Snapshot) error {
 	if e != nil {
 		return fmt.Errorf("snapshot locked: %w", e)
 	}
-	defer func() { lock.Close(); os.Remove(lock.Name()) }()
+	defer func() {
+		_ = lock.Close()
+		_ = os.Remove(lock.Name())
+	}()
 	snap.Schema = SchemaVersion
 	if snap.Created == "" {
 		snap.Created = time.Unix(0, 0).UTC().Format(time.RFC3339)

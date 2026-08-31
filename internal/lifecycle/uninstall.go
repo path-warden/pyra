@@ -14,7 +14,7 @@ type UninstallPlan struct {
 	Retained []string `json:"retained"`
 }
 
-var ErrCanonPath = errors.New("Canon paths cannot be selected for uninstall")
+var ErrCanonPath = errors.New("canon paths cannot be selected for uninstall")
 
 var ownedIntelligence = []string{".pyra/intelligence", ".pyra/intelligence.json", ".pyra/intelligence.yaml", ".pyra/intelligence.yml", ".pyra/intelligence.toml", ".pyra/credentials", ".pyra/credentials.json"}
 

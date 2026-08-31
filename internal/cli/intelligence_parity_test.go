@@ -221,7 +221,7 @@ func TestIntelligenceCLIAnnexBBehavioralContracts(t *testing.T) {
 			if serverErr != nil {
 				t.Fatal(serverErr)
 			}
-			defer server.Close()
+			defer func() { _ = server.Close() }()
 			manifest, manifestErr := intelligence.LoadParityManifest()
 			if manifestErr != nil {
 				t.Fatal(manifestErr)

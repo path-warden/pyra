@@ -568,7 +568,7 @@ func (s *Store) Publish(ctx context.Context, run CoverageRun) error {
 			return e
 		}
 		tmpName := tmp.Name()
-		defer os.Remove(tmpName)
+		defer func() { _ = os.Remove(tmpName) }()
 		if _, e = tmp.Write(b); e == nil {
 			e = tmp.Chmod(0600)
 		}

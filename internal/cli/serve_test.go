@@ -17,7 +17,7 @@ func TestStdioServeCompositionRegistersAnnexBTools(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer server.Close()
+	defer func() { _ = server.Close() }()
 	manifest, err := intelligence.LoadParityManifest()
 	if err != nil {
 		t.Fatal(err)

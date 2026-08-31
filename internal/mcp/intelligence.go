@@ -38,30 +38,3 @@ func argsOf(req mcp.CallToolRequest) map[string]any {
 	a, _ := req.Params.Arguments.(map[string]any)
 	return a
 }
-func (s *Server) handleIntelligenceStatus(ctx context.Context, _ mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	v, err := s.repository.Status(ctx, intelligence.StatusRequest{Operation: intelligence.OperationStatus, Detail: true})
-	if err != nil {
-		return nil, err
-	}
-	return s.jsonResult(v)
-}
-func (s *Server) handleIntelligenceSearch(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	a := argsOf(req)
-	limit := int(getArgFloat(a, "limit"))
-	if limit <= 0 {
-		limit = 20
-	}
-	v, err := s.repository.Query(ctx, intelligence.QueryRequest{Operation: intelligence.OperationQuery, Text: getArgString(a, "text"), Mode: getArgString(a, "mode"), Page: intelligence.Page{Limit: limit}, Limits: intelligence.Limits{MaxResults: limit}})
-	if err != nil {
-		return nil, err
-	}
-	return s.jsonResult(v)
-}
-func (s *Server) handleIntelligenceRefresh(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	a := argsOf(req)
-	v, err := s.repository.Refresh(ctx, intelligence.RefreshRequest{Operation: intelligence.OperationRefresh, Root: getArgString(a, "root"), Revision: getArgString(a, "revision")})
-	if err != nil {
-		return nil, err
-	}
-	return s.jsonResult(v)
-}

@@ -38,9 +38,15 @@ func TestScanRedactsAndSorts(t *testing.T) {
 func TestScanIgnoreSymlinkAndCancellation(t *testing.T) {
 	root, outside := t.TempDir(), t.TempDir()
 	secret := "AKIA1234567890ABCDEF"
-	os.WriteFile(filepath.Join(root, ".gitignore"), []byte("ignored.txt\n"), 0600)
-	os.WriteFile(filepath.Join(root, "ignored.txt"), []byte(secret), 0600)
-	os.WriteFile(filepath.Join(outside, "outside.txt"), []byte(secret), 0600)
+	if err := os.WriteFile(filepath.Join(root, ".gitignore"), []byte("ignored.txt\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "ignored.txt"), []byte(secret), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(outside, "outside.txt"), []byte(secret), 0600); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.Symlink(filepath.Join(outside, "outside.txt"), filepath.Join(root, "link.txt")); err != nil {
 		t.Fatal(err)
 	}

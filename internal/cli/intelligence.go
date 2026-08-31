@@ -39,23 +39,23 @@ func jsonFlag(cmd *cobra.Command) bool { v, _ := cmd.Flags().GetBool("json"); re
 func emit(v any, jsonOut bool) {
 	if jsonOut {
 		b, _ := json.MarshalIndent(v, "", "  ")
-		fmt.Fprintln(os.Stdout, string(b))
+		_, _ = fmt.Fprintln(os.Stdout, string(b))
 		return
 	}
 	switch x := v.(type) {
 	case intelligence.StatusResult:
-		fmt.Fprintf(os.Stdout, "available=%t freshness=%s files=%d symbols=%d\n", x.Available, x.Freshness, x.Counts.Files, x.Counts.Symbols)
+		_, _ = fmt.Fprintf(os.Stdout, "available=%t freshness=%s files=%d symbols=%d\n", x.Available, x.Freshness, x.Counts.Files, x.Counts.Symbols)
 	case intelligence.RefreshResult:
-		fmt.Fprintf(os.Stdout, "updated=%d revision=%s\n", x.Updated, x.Revision)
+		_, _ = fmt.Fprintf(os.Stdout, "updated=%d revision=%s\n", x.Updated, x.Revision)
 	case intelligence.QueryResult:
 		for _, i := range x.Items {
-			fmt.Fprintf(os.Stdout, "%s\t%s\n", i.Path, i.Title)
+			_, _ = fmt.Fprintf(os.Stdout, "%s\t%s\n", i.Path, i.Title)
 		}
 		if len(x.Items) == 0 {
-			fmt.Fprintln(os.Stdout, "no results")
+			_, _ = fmt.Fprintln(os.Stdout, "no results")
 		}
 	default:
-		fmt.Fprintln(os.Stdout, x)
+		_, _ = fmt.Fprintln(os.Stdout, x)
 	}
 }
 func openRepo(cmd *cobra.Command) (*intelligence.RepositoryBackend, error) {

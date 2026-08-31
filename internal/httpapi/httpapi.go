@@ -327,14 +327,14 @@ func containsMCPTool(name string) bool {
 }
 func (a *api) health(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		http.Error(w, "method not allowed", 405)
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 	writeJSON(w, map[string]any{"ok": true, "service": "pyra"})
 }
 func (a *api) status(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", 405)
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 	v, err := a.cfg.Repository.Status(r.Context(), intelligence.StatusRequest{Operation: intelligence.OperationStatus, Detail: true})
@@ -342,7 +342,7 @@ func (a *api) status(w http.ResponseWriter, r *http.Request) {
 }
 func (a *api) refresh(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", 405)
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 	var q intelligence.RefreshRequest
@@ -355,7 +355,7 @@ func (a *api) refresh(w http.ResponseWriter, r *http.Request) {
 }
 func (a *api) query(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", 405)
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 	var q intelligence.QueryRequest
@@ -480,7 +480,7 @@ func writeJSON(w http.ResponseWriter, v any) {
 // repository registry as REST and never expose Repository.Mutate.
 func (a *api) sse(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		http.Error(w, "method not allowed", 405)
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 	w.Header().Set("Content-Type", "text/event-stream")

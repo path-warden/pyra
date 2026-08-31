@@ -82,7 +82,7 @@ func AtomicWrite(root, path string, data []byte, filePerm, dirPerm os.FileMode) 
 		return err
 	}
 	tmpPath := tmp.Name()
-	defer os.Remove(tmpPath)
+	defer func() { _ = os.Remove(tmpPath) }()
 	if err = tmp.Chmod(filePerm); err == nil {
 		_, err = tmp.Write(data)
 	}

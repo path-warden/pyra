@@ -149,7 +149,7 @@ func atomicKnowledgeWrite(root, path string, b []byte) error {
 		return err
 	}
 	name := f.Name()
-	defer os.Remove(name)
+	defer func() { _ = os.Remove(name) }()
 	if err = f.Chmod(0o600); err == nil {
 		_, err = f.Write(b)
 	}
