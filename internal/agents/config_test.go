@@ -106,21 +106,15 @@ func TestBuildPlanOpenCodeJSONC(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "opencode.jsonc"), raw, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	plan, err := BuildPlan(root, []ID{OpenCode})
+	if _, err := BuildPlan(root, []ID{OpenCode}); err == nil || !strings.Contains(err.Error(), "manual configuration") {
+		t.Fatalf("expected comment-preserving manual configuration error, got %v", err)
+	}
+	unchanged, err := os.ReadFile(filepath.Join(root, "opencode.jsonc"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	change := changeAt(t, plan, "opencode.jsonc")
-	obj, err := parseJSONCObject(change.Bytes)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if obj["model"] != "provider/model" {
-		t.Fatal("OpenCode setting lost")
-	}
-	entry := obj["mcp"].(map[string]any)["pyra"].(map[string]any)
-	if entry["type"] != "local" || entry["enabled"] != true || entry["cwd"] != root {
-		t.Fatalf("bad OpenCode entry: %#v", entry)
+	if string(unchanged) != string(raw) {
+		t.Fatal("JSONC input changed after declined configuration")
 	}
 }
 

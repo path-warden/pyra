@@ -1,0 +1,30 @@
+name: Packaging
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  packaging:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check packaging metadata and lockfiles
+        run: ./packaging/check.sh
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version: "1.25.5"
+
+      - name: Build release binary
+        run: CGO_ENABLED=0 go build -trimpath ./cmd/pyra
+
+      - name: Parse client manifest and lockfile offline
+        run: node -e "const fs=require('fs'); const p=JSON.parse(fs.readFileSync('clients/typescript/package.json')); const l=JSON.parse(fs.readFileSync('clients/typescript/package-lock.json')); if (!p.name || !l.lockfileVersion || !l.packages) process.exit(1)"
+
+      - name: Build container
+        run: docker build --pull=false --tag pyra:packaging .

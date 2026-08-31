@@ -5,7 +5,7 @@ import "math"
 // RiskDriver is one feature's signed contribution to the change-risk logit.
 type RiskDriver struct {
 	Feature      string
-	Value        float64 // raw feature value (NaN when unknown)
+	Value        float64 // raw feature value; meaningful only when Known is true
 	Contribution float64 // signed push on the logit (coef * standardized value)
 	Label        string  // human-readable, relative to the model's baseline commit
 	Known        bool    // false when the feature was unavailable (e.g. exp)
@@ -40,14 +40,14 @@ func (r ChangeRisk) TopDrivers() []RiskDriver {
 // (e.g. author experience on a staged diff) contributes nothing rather than
 // imputing a value. Deterministic: identical features → identical result.
 func ScoreChange(f ChangeFeatures) ChangeRisk {
-	c := portedConstants
+	c := defaultConstants
 	logit := c.Intercept
 	drivers := make([]RiskDriver, 0, len(c.Features))
 	for i, name := range c.Features {
 		raw, known := rawFeature(f, name)
 		if !known {
 			drivers = append(drivers, RiskDriver{
-				Feature: name, Value: math.NaN(), Contribution: 0, Label: name + " (unknown)", Known: false,
+				Feature: name, Value: 0, Contribution: 0, Label: name + " (unknown)", Known: false,
 			})
 			continue
 		}

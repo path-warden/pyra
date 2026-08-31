@@ -491,7 +491,7 @@ func TestApplyInitHooksReportsCompletedAndPending(t *testing.T) {
 
 func TestInit_InvalidAgentWritesNothing(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "new-store")
-	err := runInitT(t, []string{dir}, nil, map[string][]string{"agent": {"cursor"}})
+	err := runInitT(t, []string{dir}, nil, map[string][]string{"agent": {"unknown"}})
 	if err == nil || !strings.Contains(err.Error(), "supported") {
 		t.Fatalf("expected supported-agent error, got %v", err)
 	}

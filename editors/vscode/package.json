@@ -1,0 +1,29 @@
+{
+  "name": "pyra-intelligence",
+  "displayName": "Pyra Intelligence",
+  "description": "Read-only repository intelligence powered by a Pyra server",
+  "version": "1.0.0",
+  "publisher": "pyra",
+  "type": "module",
+  "engines": { "vscode": ">=1.100.0" },
+  "categories": ["Other"],
+  "activationEvents": ["onStartupFinished"],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "configuration": { "title": "Pyra", "properties": {
+      "pyra.serverUrl": { "type": "string", "default": "http://127.0.0.1:7331", "description": "Existing Pyra intelligence server URL" },
+      "pyra.token": { "type": "string", "default": "", "description": "Optional bearer token", "scope": "machine" },
+      "pyra.startCommand": { "type": "string", "default": "pyra serve --http", "description": "Explicit command used by Start Pyra" }
+    } },
+    "commands": [
+      { "command": "pyra.connect", "title": "Pyra: Connect" }, { "command": "pyra.start", "title": "Pyra: Start Local Server" },
+      { "command": "pyra.status", "title": "Pyra: Refresh Status" }, { "command": "pyra.search", "title": "Pyra: Search" },
+      { "command": "pyra.diagnostics", "title": "Pyra: Refresh Diagnostics" },
+      { "command": "pyra.context", "title": "Pyra: Show File Context" }
+    ],
+    "views": { "explorer": [{ "id": "pyra.status", "name": "Pyra Intelligence" }] }
+  },
+  "scripts": { "build": "tsc -p tsconfig.json", "test": "node --test --experimental-strip-types test/*.test.ts" },
+  "dependencies": { "@pyra/intelligence-client": "file:../../clients/typescript" },
+  "devDependencies": { "@types/node": "22.15.3", "@types/vscode": "^1.85.0", "typescript": "5.8.3" }
+}

@@ -1,0 +1,5 @@
+/home/mjolnirmkii/repo/pyra/testdata/fixtures/markdown-docs
+Summarize-Mode: extractive
+Summarize-Algorithm: lsa
+Language: english
+2026-08-31T00:25:13Z - Initial bundle created with 3 concepts

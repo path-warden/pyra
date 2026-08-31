@@ -23,10 +23,9 @@ type Scores struct {
 	Performance     float64 `json:"performance"`
 }
 
-// ScoreFile aggregates findings into the three dimension scores and returns the
-// per-finding defect impact (parallel to findings). This reproduces repowise's
-// score_file: weight each finding, accumulate per category, scale a category's
-// contributions down proportionally when it exceeds its cap, clamp to [1,10].
+// ScoreFile aggregates findings into three bounded dimensions and returns the
+// per-finding defect impact. Category caps proportionally scale correlated
+// findings so each score remains explainable and bounded in [1,10].
 func ScoreFile(findings []Finding) (Scores, []float64) {
 	defectScore, defectImpact := scoreDimension(findings, "defect", defectWeight, defectCategory, defectCaps)
 	maintScore, _ := scoreDimension(findings, "maintainability", maintWeight, maintCategory, maintCaps)

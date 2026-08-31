@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Pyra repository intelligence</title>
+  <link rel="stylesheet" href="/dashboard/dashboard.css">
+  <script src="/dashboard/dashboard.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#workspace">Skip to workspace</a>
+  <header class="topbar">
+    <div>
+      <p class="eyebrow">Repository intelligence</p>
+      <h1>Pyra</h1>
+    </div>
+    <div class="top-actions">
+      <span id="connection" class="status-chip" role="status">Connecting</span>
+      <button id="refresh-status" class="secondary" type="button">Refresh status</button>
+    </div>
+  </header>
+
+  <div class="app-shell">
+    <nav class="sidebar" aria-label="Intelligence views">
+      <button class="nav-item" type="button" data-view="overview" aria-current="page">Overview</button>
+      <button class="nav-item" type="button" data-view="knowledge">Knowledge &amp; wiki</button>
+      <button class="nav-item" type="button" data-view="architecture">Architecture</button>
+      <button class="nav-item" type="button" data-view="search">Code search</button>
+      <button class="nav-item" type="button" data-view="risk">Risk &amp; health</button>
+      <button class="nav-item" type="button" data-view="security">Security</button>
+      <button class="nav-item" type="button" data-view="coverage">Coverage</button>
+      <button class="nav-item" type="button" data-view="decisions">Decisions</button>
+      <button class="nav-item" type="button" data-view="workspace">Workspaces</button>
+      <button class="nav-item" type="button" data-view="generation">Generation</button>
+      <button class="nav-item" type="button" data-view="corrections">Corrections</button>
+      <button class="nav-item" type="button" data-view="providers">Providers &amp; cost</button>
+    </nav>
+
+    <main id="workspace" tabindex="-1">
+      <section class="view" data-panel="overview" aria-labelledby="overview-title">
+        <div class="view-heading"><div><p class="eyebrow">Current repository</p><h2 id="overview-title">Overview</h2></div><button type="button" data-action="refresh-index">Refresh index</button></div>
+        <div id="overview-metrics" class="metrics" aria-label="Repository counts"></div>
+        <div class="split"><section class="surface" aria-labelledby="diagnostics-title"><h3 id="diagnostics-title">Diagnostics</h3><button type="button" data-run="diagnostics">Run diagnostics</button><div id="diagnostics-output" class="output"></div></section><section class="surface" aria-labelledby="status-title"><h3 id="status-title">Status details</h3><div id="status-output" class="output"></div></section></div>
+      </section>
+
+      <section class="view" data-panel="knowledge" aria-labelledby="knowledge-title" hidden>
+        <div class="view-heading"><div><p class="eyebrow">Repository documentation</p><h2 id="knowledge-title">Knowledge &amp; wiki</h2></div></div>
+        <form class="query-form" data-endpoint="knowledge" data-default-mode="wiki"><label>Operation<select name="mode"><option value="wiki">Browse wiki</option><option value="knowledge-search">Search pages</option><option value="page">Open page</option><option value="style">Style guidance</option></select></label><label>Page or query<input name="text" type="search" placeholder="Page title, path, or question"></label><button type="submit">Load knowledge</button></form><div class="output" data-output></div>
+      </section>
+
+      <section class="view" data-panel="architecture" aria-labelledby="architecture-title" hidden>
+        <div class="view-heading"><div><p class="eyebrow">Structure and dependencies</p><h2 id="architecture-title">Architecture</h2></div><div class="segmented" role="group" aria-label="Architecture display"><button type="button" data-architecture-display="graph" aria-pressed="true">Graph</button><button type="button" data-architecture-display="list" aria-pressed="false">List</button></div></div>
+        <form class="query-form" data-endpoint="analysis" data-default-mode="architecture"><label>Operation<select name="mode"><option value="architecture">Repository map</option><option value="dependency-path">Dependency path</option><option value="execution-flows">Execution flows</option><option value="conformance">Conformance</option></select></label><label>Scope<input name="text" type="search" placeholder="Package, file, or symbol"></label><button type="submit">Analyze structure</button></form><div class="output" data-output></div>
+      </section>
+
+      <section class="view" data-panel="search" aria-labelledby="search-title" hidden>
+        <div class="view-heading"><div><p class="eyebrow">Files, symbols, and source</p><h2 id="search-title">Code search</h2></div></div>
+        <form class="query-form" data-endpoint="query" data-default-mode="search"><label>Search type<select name="mode"><option value="search">Everything</option><option value="files">Files</option><option value="symbols">Symbols</option><option value="source">Source</option><option value="definition">Definition</option><option value="callers">Callers</option></select></label><label>Query<input name="text" type="search" required placeholder="Name, path, or source text"></label><button type="submit">Search</button></form><div class="output" data-output></div>
+      </section>
+
+      <section class="view" data-panel="risk" aria-labelledby="risk-title" hidden>
+        <div class="view-heading"><div><p class="eyebrow">Maintainability signals</p><h2 id="risk-title">Risk, health &amp; dead code</h2></div></div>
+        <form class="query-form" data-endpoint="analysis" data-default-mode="risk"><label>Analysis<select name="mode"><option value="risk">Repository risk</option><option value="change-risk">Change risk</option><option value="health">Health</option><option value="dead-code">Dead code</option><option value="blast-radius">Blast radius</option></select></label><label>Scope<input name="text" type="search" placeholder="Optional file, symbol, or change"></label><button type="submit">Run analysis</button></form><div class="output" data-output></div>
+      </section>
+
+      <section class="view" data-panel="security" aria-labelledby="security-title" hidden>
+        <div class="view-heading"><div><p class="eyebrow">Read-only findings</p><h2 id="security-title">Security</h2></div></div>
+        <form class="query-form" data-endpoint="security" data-default-mode="scan"><label>Operation<select name="mode"><option value="scan">Current scan</option><option value="history">Finding history</option><option value="secrets">Secret findings</option><option value="dependencies">Dependency findings</option></select></label><label>Scope<input name="text" type="search" placeholder="Optional path or finding"></label><button type="submit">Inspect security</button></form><div class="output" data-output></div>
+      </section>
+
+      <section class="view" data-panel="coverage" aria-labelledby="coverage-title" hidden>
+        <div class="view-heading"><div><p class="eyebrow">Measured test evidence</p><h2 id="coverage-title">Coverage</h2></div></div>
+        <form class="query-form" data-endpoint="coverage" data-default-mode="coverage-report"><label>View<select name="mode"><option value="coverage-report">Coverage report</option><option value="uncovered">Uncovered code</option><option value="coverage-trends">Trends</option></select></label><label>Scope<input name="text" type="search" placeholder="Optional package, file, or symbol"></label><button type="submit">Load coverage</button></form><div class="output" data-output></div>
+      </section>
+
+      <section class="view" data-panel="decisions" aria-labelledby="decisions-title" hidden>
+        <div class="view-heading"><div><p class="eyebrow">Rationale with provenance</p><h2 id="decisions-title">Decisions &amp; evidence</h2></div></div>
+        <form class="query-form" data-endpoint="analysis" data-default-mode="decision-evidence"><label>View<select name="mode"><option value="decision-evidence">Decision evidence</option><option value="why">Why is this here?</option><option value="decisions">Decision log</option></select></label><label>Question or target<input name="text" type="search" placeholder="Decision, file, or symbol"></label><button type="submit">Find evidence</button></form><div class="output" data-output></div>
+      </section>
+
+      <section class="view" data-panel="workspace" aria-labelledby="workspace-title" hidden>
+        <div class="view-heading"><div><p class="eyebrow">Repository context</p><h2 id="workspace-title">Workspaces</h2></div></div>
+        <form class="query-form" data-endpoint="workspace" data-default-mode="list"><label>Operation<select name="mode"><option value="list">List workspaces</option><option value="select">Select workspace</option><option value="status">Workspace status</option></select></label><label>Workspace<input name="text" type="search" placeholder="Repository name or root"></label><button type="submit">Apply selection</button></form><p class="hint">Selection changes dashboard context only; repository authority is never modified.</p><div class="output" data-output></div>
+      </section>
+
+      <section class="view" data-panel="generation" aria-labelledby="generation-title" hidden>
+        <div class="view-heading"><div><p class="eyebrow">Generated knowledge</p><h2 id="generation-title">Generation progress</h2></div></div>
+        <form class="query-form" data-endpoint="knowledge" data-default-mode="generate"><label>Operation<select name="mode"><option value="generate">Generate knowledge</option><option value="expand">Expand page</option><option value="export">Export preview</option></select></label><label>Scope<input name="text" type="search" placeholder="Page, topic, or repository area"></label><button type="submit">Start generation</button></form><div class="progress" data-progress hidden><span></span></div><div class="output" data-output></div>
+      </section>
+
+      <section class="view" data-panel="corrections" aria-labelledby="corrections-title" hidden>
+        <div class="view-heading"><div><p class="eyebrow">Read-only correction queue</p><h2 id="corrections-title">Corrections</h2></div></div>
+        <form class="query-form" data-endpoint="knowledge" data-default-mode="corrections"><label>View<select name="mode"><option value="corrections">Open corrections</option><option value="correction-history">Correction history</option></select></label><label>Filter<input name="text" type="search" placeholder="Page, path, or correction"></label><button type="submit">Load corrections</button></form><div class="output" data-output></div>
+      </section>
+
+      <section class="view" data-panel="providers" aria-labelledby="providers-title" hidden>
+        <div class="view-heading"><div><p class="eyebrow">Runtime availability</p><h2 id="providers-title">Providers &amp; cost</h2></div></div>
+        <form class="query-form" data-endpoint="analysis" data-default-mode="provider-cost"><label>View<select name="mode"><option value="provider-cost">Provider and cost status</option><option value="providers">Provider health</option><option value="usage">Usage</option></select></label><label>Provider<input name="text" type="search" placeholder="Optional provider name"></label><button type="submit">Load provider status</button></form><div class="output" data-output></div>
+      </section>
+    </main>
+  </div>
+  <div id="announcer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+</body>
+</html>

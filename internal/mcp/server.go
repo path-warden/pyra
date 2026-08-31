@@ -16,6 +16,7 @@ import (
 	"github.com/chasedputnam/pyra/internal/compress"
 	"github.com/chasedputnam/pyra/internal/config"
 	"github.com/chasedputnam/pyra/internal/gitint"
+	"github.com/chasedputnam/pyra/internal/intelligence"
 	"github.com/chasedputnam/pyra/internal/scale"
 	"github.com/chasedputnam/pyra/internal/search"
 	"github.com/chasedputnam/pyra/internal/store"
@@ -30,6 +31,9 @@ type ServerOptions struct {
 	BundleDir      string
 	Name           string
 	MaxResultChars int
+	// Repository enables the curated, authority-neutral intelligence tools.
+	// When nil the historical bundle tools remain the complete registry.
+	Repository intelligence.Repository
 }
 
 // Server is an MCP server for OKF bundles.
@@ -41,15 +45,15 @@ type Server struct {
 	searchMu       sync.RWMutex
 	mcpServer      *server.MCPServer
 	stats          *CompressionStats
+	repository     intelligence.Repository
 
-	store *store.Store    // unified Canon + Reference store for authority-aware tools
-	code  *codeintel.Ops  // code-intelligence operations, rooted at the bundle dir
-	git   *gitint.History // git-intelligence index, rooted at the bundle dir (may be nil)
+	store *store.Store
+	code  *codeintel.Ops
+	git   *gitint.History
 
-	graph     *codegraph.Graph // code dependency graph, built lazily on first use
-	graphOnce sync.Once
-
-	health     *codehealth.Report // code-health report, built lazily on first use
+	graph      *codegraph.Graph
+	graphOnce  sync.Once
+	health     *codehealth.Report
 	healthOnce sync.Once
 }
 
@@ -76,6 +80,7 @@ func NewServer(opts ServerOptions) (*Server, error) {
 		maxResultChars: maxResultChars,
 		search:         bundleSearch,
 		stats:          NewCompressionStats(),
+		repository:     opts.Repository,
 	}
 
 	// Load the unified store for authority-aware (Canon) tools. A failure here is
@@ -101,6 +106,9 @@ func NewServer(opts ServerOptions) (*Server, error) {
 	s.registerGitIntelTools()
 	s.registerGraphTools()
 	s.registerHealthTools()
+	if s.repository != nil {
+		s.registerIntelligenceTools()
+	}
 	s.registerDeadCodeTools()
 
 	return s, nil
@@ -109,6 +117,11 @@ func NewServer(opts ServerOptions) (*Server, error) {
 // Serve starts the MCP server on stdio.
 func (s *Server) Serve() error {
 	return server.ServeStdio(s.mcpServer)
+}
+
+// HasTool reports whether the composed server exposes name.
+func (s *Server) HasTool(name string) bool {
+	return s != nil && s.mcpServer != nil && s.mcpServer.GetTool(name) != nil
 }
 
 // Close closes the server and its resources.

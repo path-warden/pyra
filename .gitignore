@@ -4,6 +4,7 @@ specs/
 .okf/
 docs/
 
+.omp/
 .pi/
 .claude/
 .kiro/

@@ -52,6 +52,23 @@ func TestWalk_HonorsNestedGitignore(t *testing.T) {
 	}
 }
 
+func TestWalkAlwaysExcludesPrivateStateAndDependencies(t *testing.T) {
+	root := t.TempDir()
+	mustWrite(t, root, "keep.go", "package app\nfunc Keep() {}\n")
+	mustWrite(t, root, ".pyra/intelligence/generated.go", "package generated\nfunc State() {}\n")
+	mustWrite(t, root, "node_modules/dependency.go", "package dependency\nfunc Dependency() {}\n")
+	symbols, err := NewOps(nil, root).Symbols(root, "", "", false, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hasSymbol(symbols, "State") || hasSymbol(symbols, "Dependency") {
+		t.Fatalf("private state or dependencies were indexed: %v", ids(symbols))
+	}
+	if !hasSymbol(symbols, "Keep") {
+		t.Fatalf("repository source was lost: %v", ids(symbols))
+	}
+}
+
 func TestConfinedPath_RejectsEscape(t *testing.T) {
 	rootA := t.TempDir()
 	outside := t.TempDir()

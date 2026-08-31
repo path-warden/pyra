@@ -5,12 +5,20 @@ import (
 
 	"github.com/chasedputnam/pyra/internal/compress"
 	ctxpkg "github.com/chasedputnam/pyra/internal/context"
+	"github.com/chasedputnam/pyra/internal/intelligence"
 	"github.com/mark3labs/mcp-go/mcp"
 )
 
 func (s *Server) handleGetContext(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 	args, _ := request.Params.Arguments.(map[string]any)
 	query := getArgString(args, "query")
+	if s.repository != nil {
+		result, err := s.repository.Query(ctx, intelligence.QueryRequest{Operation: intelligence.OperationQuery, Mode: "get_context", Text: query, Limits: intelligence.Limits{MaxResults: 20}})
+		if err != nil {
+			return nil, err
+		}
+		return s.jsonResult(result)
+	}
 	tokenBudgetF := getArgFloat(args, "token_budget")
 	includeNeighbors := getArgBool(args, "include_neighbors", true)
 	depthF := getArgFloat(args, "depth")

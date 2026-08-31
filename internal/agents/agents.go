@@ -12,7 +12,10 @@ type ID string
 const (
 	Claude   ID = "claude"
 	Codex    ID = "codex"
+	VSCode   ID = "vscode"
+	Cursor   ID = "cursor"
 	OpenCode ID = "opencode"
+	Hermes   ID = "hermes"
 	Pi       ID = "pi"
 	Kiro     ID = "kiro"
 )
@@ -26,7 +29,10 @@ type Definition struct {
 var definitions = []Definition{
 	{ID: Claude, Name: "Claude Code"},
 	{ID: Codex, Name: "Codex"},
+	{ID: VSCode, Name: "VS Code"},
+	{ID: Cursor, Name: "Cursor"},
 	{ID: OpenCode, Name: "OpenCode"},
+	{ID: Hermes, Name: "Hermes"},
 	{ID: Pi, Name: "Pi"},
 	{ID: Kiro, Name: "Kiro"},
 }

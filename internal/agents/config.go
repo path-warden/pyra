@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/chasedputnam/pyra/internal/safepath"
 	"github.com/pelletier/go-toml/v2"
 	"github.com/tailscale/hujson"
 )
@@ -36,6 +37,7 @@ type FileChange struct {
 
 // Plan contains all agent setup changes, sorted by path.
 type Plan struct {
+	Root    string
 	Agents  []ID
 	Changes []FileChange
 }
@@ -53,11 +55,14 @@ func BuildPlan(storeRoot string, selected []ID) (Plan, error) {
 		return Plan{}, err
 	}
 	absRoot = filepath.Clean(absRoot)
+	if real, evalErr := filepath.EvalSymlinks(absRoot); evalErr == nil {
+		absRoot = real
+	}
 	ids, err := normalizeIDs(selected)
 	if err != nil {
 		return Plan{}, err
 	}
-	plan := Plan{Agents: ids}
+	plan := Plan{Root: absRoot, Agents: ids}
 
 	if err := addRendered(&plan, filepath.Join(absRoot, "AGENTS.md"), func(existing []byte) ([]byte, error) {
 		next, rerr := renderAgents(string(existing))
@@ -78,6 +83,30 @@ func BuildPlan(storeRoot string, selected []ID) (Plan, error) {
 		path := filepath.Join(absRoot, ".codex", "config.toml")
 		if err := addRendered(&plan, path, func(existing []byte) ([]byte, error) {
 			return renderCodexTOML(path, existing, absRoot)
+		}); err != nil {
+			return Plan{}, err
+		}
+	}
+	if hasID(ids, VSCode) {
+		path := filepath.Join(absRoot, ".vscode", "mcp.json")
+		if err := addRendered(&plan, path, func(existing []byte) ([]byte, error) {
+			return renderMCPJSONKey(path, existing, absRoot, "servers")
+		}); err != nil {
+			return Plan{}, err
+		}
+	}
+	if hasID(ids, Cursor) {
+		path := filepath.Join(absRoot, ".cursor", "mcp.json")
+		if err := addRendered(&plan, path, func(existing []byte) ([]byte, error) {
+			return renderMCPJSONKey(path, existing, absRoot, "mcpServers")
+		}); err != nil {
+			return Plan{}, err
+		}
+	}
+	if hasID(ids, Hermes) {
+		path := filepath.Join(absRoot, ".hermes", "mcp.json")
+		if err := addRendered(&plan, path, func(existing []byte) ([]byte, error) {
+			return renderMCPJSONKey(path, existing, absRoot, "mcpServers")
 		}); err != nil {
 			return Plan{}, err
 		}
@@ -132,6 +161,9 @@ func hasID(ids []ID, want ID) bool {
 }
 
 func addRendered(plan *Plan, path string, render func([]byte) ([]byte, error)) error {
+	if err := safepath.Check(plan.Root, path); err != nil {
+		return err
+	}
 	existing, err := os.ReadFile(path)
 	existed := err == nil
 	if err != nil && !os.IsNotExist(err) {
@@ -180,6 +212,12 @@ func parseJSONCObject(raw []byte) (map[string]any, error) {
 	}
 	return parseJSONObject(standard)
 }
+func preserveLineEndings(existing, rendered []byte) []byte {
+	if strings.Contains(string(existing), "\r\n") {
+		rendered = []byte(strings.ReplaceAll(string(rendered), "\n", "\r\n"))
+	}
+	return rendered
+}
 
 func marshalObject(obj map[string]any) ([]byte, error) {
 	raw, err := json.MarshalIndent(obj, "", "  ")
@@ -220,7 +258,38 @@ func renderMCPJSON(path string, existing []byte, root string) ([]byte, error) {
 	}
 	servers[serverName] = pyraCommand(root)
 	obj["mcpServers"] = servers
-	return marshalObject(obj)
+	out, err := marshalObject(obj)
+	if err != nil {
+		return nil, err
+	}
+	return preserveLineEndings(existing, out), nil
+}
+
+// renderMCPJSONKey merges the Pyra server into clients whose MCP container key
+// differs from the Claude/Kiro convention. Only a clearly Pyra-owned entry is
+// replaced; collisions are reported so users can resolve them manually.
+func renderMCPJSONKey(path string, existing []byte, root, key string) ([]byte, error) {
+	if len(strings.TrimSpace(string(existing))) > 0 && !json.Valid(existing) {
+		return nil, fmt.Errorf("unsupported %s JSONC syntax; comments and trailing commas require manual configuration to preserve them", path)
+	}
+	obj, err := parseJSONCObject(existing)
+	if err != nil {
+		return nil, fmt.Errorf("unsupported %s format: %w (manual configuration: add %s.pyra)", path, err, key)
+	}
+	servers, err := objectAt(obj, key)
+	if err != nil {
+		return nil, err
+	}
+	if current, ok := servers[serverName]; ok && !ownedStrictEntry(current) {
+		return nil, fmt.Errorf("%s contains a non-Pyra-owned %q entry; refusing to overwrite", path, serverName)
+	}
+	servers[serverName] = pyraCommand(root)
+	obj[key] = servers
+	out, err := marshalObject(obj)
+	if err != nil {
+		return nil, err
+	}
+	return preserveLineEndings(existing, out), nil
 }
 
 func openCodePath(root string) (string, error) {
@@ -255,6 +324,9 @@ func ownedOpenCodeEntry(v any) bool {
 }
 
 func renderOpenCode(path string, existing []byte, root string) ([]byte, error) {
+	if len(strings.TrimSpace(string(existing))) > 0 && !json.Valid(existing) {
+		return nil, fmt.Errorf("unsupported %s JSONC syntax; comments and trailing commas require manual configuration to preserve them", path)
+	}
 	obj, err := parseJSONCObject(existing)
 	if err != nil {
 		return nil, err
@@ -273,7 +345,11 @@ func renderOpenCode(path string, existing []byte, root string) ([]byte, error) {
 		"enabled": true,
 	}
 	obj["mcp"] = servers
-	return marshalObject(obj)
+	out, err := marshalObject(obj)
+	if err != nil {
+		return nil, err
+	}
+	return preserveLineEndings(existing, out), nil
 }
 
 func renderPiSettings(path string, existing []byte) ([]byte, error) {
@@ -289,14 +365,14 @@ func renderPiSettings(path string, existing []byte) ([]byte, error) {
 			return nil, fmt.Errorf("packages must be an array")
 		}
 	}
-	out := make([]any, 0, len(packages)+1)
+	packagesOut := make([]any, 0, len(packages)+1)
 	found := false
 	for _, item := range packages {
 		switch v := item.(type) {
 		case string:
 			if isPiMCPPackage(v) {
 				if !found {
-					out = append(out, piMCPPackage)
+					packagesOut = append(packagesOut, piMCPPackage)
 					found = true
 				}
 				continue
@@ -306,13 +382,17 @@ func renderPiSettings(path string, existing []byte) ([]byte, error) {
 				return nil, fmt.Errorf("%s contains an object-form pi-mcp-adapter entry that Pyra cannot safely replace", path)
 			}
 		}
-		out = append(out, item)
+		packagesOut = append(packagesOut, item)
 	}
 	if !found {
-		out = append(out, piMCPPackage)
+		packagesOut = append(packagesOut, piMCPPackage)
 	}
-	obj["packages"] = out
-	return marshalObject(obj)
+	obj["packages"] = packagesOut
+	rendered, err := marshalObject(obj)
+	if err != nil {
+		return nil, err
+	}
+	return preserveLineEndings(existing, rendered), nil
 }
 
 func isPiMCPPackage(value string) bool {
@@ -379,7 +459,7 @@ func renderCodexTOML(path string, existing []byte, root string) ([]byte, error) 
 func ApplyPlan(plan Plan) (ApplyResult, error) {
 	result := ApplyResult{}
 	for i, change := range plan.Changes {
-		if err := atomicWrite(change.Path, change.Bytes); err != nil {
+		if err := atomicWrite(plan.Root, change.Path, change.Bytes); err != nil {
 			for _, pending := range plan.Changes[i:] {
 				result.Pending = append(result.Pending, pending.Path)
 			}
@@ -390,36 +470,6 @@ func ApplyPlan(plan Plan) (ApplyResult, error) {
 	return result, nil
 }
 
-func atomicWrite(path string, data []byte) error {
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
-	tmp, err := os.CreateTemp(dir, ".pyra-init-*")
-	if err != nil {
-		return err
-	}
-	tmpPath := tmp.Name()
-	removeTemp := true
-	defer func() {
-		if removeTemp {
-			_ = os.Remove(tmpPath)
-		}
-	}()
-	if _, err := tmp.Write(data); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if err := tmp.Chmod(0o644); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	if err := os.Rename(tmpPath, path); err != nil {
-		return err
-	}
-	removeTemp = false
-	return nil
+func atomicWrite(root, path string, data []byte) error {
+	return safepath.AtomicWrite(root, path, data, 0o644, 0o755)
 }

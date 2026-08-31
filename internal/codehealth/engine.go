@@ -1,12 +1,10 @@
-// Package codehealth scores every source file by running deterministic biomarker
-// detectors over the layers pyra already owns (codeintel, gitint, codegraph,
-// canon) and aggregating findings with a ported repowise scoring kernel into
-// three independently-capped dimensions.
+// Package codehealth scores every source file by running deterministic
+// biomarker detectors over layers Pyra already owns (codeintel, gitint,
+// codegraph, and Canon) and aggregating findings with an auditable Pyra-owned
+// policy into three independently capped dimensions.
 //
-// It lives outside internal/canon/...; the authority path may not depend on it
-// (a boundary test enforces this). The scoring kernel constants are a faithful
-// port of repowise (AGPL-3.0), confined to kernel_constants.go; the biomarkers
-// are pyra's own deterministic detectors.
+// It lives outside internal/canon/...; a boundary test prevents the authority
+// path from depending on this advisory package.
 package codehealth
 
 import (

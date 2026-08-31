@@ -1,6 +1,7 @@
 package codeintel
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -401,7 +402,7 @@ func (o *Ops) walk(dir string, fn func(path, rel string) error) error {
 		}
 		name := d.Name()
 		if d.IsDir() {
-			if name == ".git" || ig.match(path, true) {
+			if isAlwaysExcludedDir(name) || ig.match(path, true) {
 				return filepath.SkipDir
 			}
 			return nil
@@ -411,6 +412,74 @@ func (o *Ops) walk(dir string, fn func(path, rel string) error) error {
 		}
 		return fn(path, o.rel(path))
 	})
+}
+
+// WalkFiles visits supported, non-ignored source files beneath dir. Paths are
+// absolute and rel is slash-separated relative to the engine root. The walker
+// is read-only and confines traversal to the configured root.
+func (o *Ops) WalkFiles(ctx context.Context, dir string, fn func(path, rel string) error) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	base := dir
+	if base == "" {
+		base = o.root
+	} else if !filepath.IsAbs(base) {
+		base = filepath.Join(o.root, base)
+	}
+	absBase, err := filepath.Abs(base)
+	if err != nil {
+		return err
+	}
+	absRoot, err := filepath.Abs(o.root)
+	if err != nil {
+		return err
+	}
+	relBase, err := filepath.Rel(absRoot, absBase)
+	if err != nil || relBase == ".." || strings.HasPrefix(relBase, ".."+string(filepath.Separator)) {
+		return fmt.Errorf("path %s escapes working root %s", dir, o.root)
+	}
+	ig := newIgnorer(absRoot)
+	return filepath.WalkDir(absBase, func(path string, d os.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		default:
+		}
+		if d.IsDir() {
+			if isAlwaysExcludedDir(d.Name()) || ig.match(path, true) {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if isGeneratedDecl(path) || ig.match(path, false) {
+			return nil
+		}
+		real, e := filepath.EvalSymlinks(path)
+		if e != nil {
+			return nil
+		}
+		rr, e := filepath.Rel(absRoot, real)
+		if e != nil || rr == ".." || strings.HasPrefix(rr, ".."+string(filepath.Separator)) {
+			return nil
+		}
+		return fn(path, filepath.ToSlash(mustRel(absRoot, path)))
+	})
+}
+
+func isAlwaysExcludedDir(name string) bool {
+	return name == ".git" || name == ".pyra" || name == "node_modules"
+}
+
+func mustRel(root, path string) string {
+	r, err := filepath.Rel(root, path)
+	if err != nil {
+		return path
+	}
+	return r
 }
 
 func kindMatches(want, got string) bool {

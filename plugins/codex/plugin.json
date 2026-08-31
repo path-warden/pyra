@@ -1,0 +1,7 @@
+{
+  "name": "pyra",
+  "mcp": { "command": "pyra", "args": ["serve", ".", "--mcp"] },
+  "hooks": { "postToolUse": "pyra gate ." },
+  "commands": ["commands/pyra.md"],
+  "skills": ["skills/pyra/SKILL.md"]
+}
