@@ -132,6 +132,8 @@ Supported languages by default (to keep the binary size small):
 
 Additional languages require building from source (see Instalation below).
 
+Repository indexing, risk/health analysis, knowledge generation, coverage, security scanning, workspaces, HTTP/dashboard, provider configuration, and the 17 read-only MCP compatibility tools are documented in [Repository intelligence](docs/intelligence.md).
+
 ### How Canon maps to code (grounding)
 
 Authority and code meet through the symbol-id. **A Canon artifact names the code it governs simply by mentioning a symbol-id in its prose** in the same way relationships between artifacts are inferred from literal `OKF-…` IDs so it never fuzzy matches. 

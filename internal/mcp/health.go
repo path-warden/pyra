@@ -10,6 +10,7 @@ import (
 	"github.com/chasedputnam/pyra/internal/codehealth"
 	"github.com/chasedputnam/pyra/internal/config"
 	"github.com/chasedputnam/pyra/internal/gitint"
+	"github.com/chasedputnam/pyra/internal/intelligence"
 )
 
 // healthReport lazily builds and caches the code-health report over the bundle.
@@ -42,7 +43,14 @@ func (s *Server) registerHealthTools() {
 	), s.handleGetHealth)
 }
 
-func (s *Server) handleGetHealth(_ context.Context, r mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func (s *Server) handleGetHealth(ctx context.Context, r mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	if s.repository != nil {
+		result, err := s.repository.Query(ctx, intelligence.QueryRequest{Operation: intelligence.OperationQuery, Mode: "get_health", Limits: intelligence.Limits{MaxResults: 20}})
+		if err != nil {
+			return nil, err
+		}
+		return s.jsonResult(result)
+	}
 	rep := s.healthReport()
 	if rep == nil {
 		return s.jsonResult(map[string]any{"available": false, "reason": "no code to analyze"})

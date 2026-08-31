@@ -133,6 +133,27 @@ func (e *Engine) Extract(path, rel string) ([]Symbol, *parsed, error) {
 	return syms, p, nil
 }
 
+// ParsedFacts is the reusable result of one parse. It avoids reparsing when
+// callers need both symbols and metrics.
+type ParsedFacts struct {
+	Symbols []Symbol
+	Metrics FileMetrics
+}
+
+func (e *Engine) ExtractFacts(path, rel string) (ParsedFacts, error) {
+	p, err := e.parseFile(path, rel)
+	if err != nil {
+		return ParsedFacts{}, err
+	}
+	f := ParsedFacts{Symbols: e.extractFrom(p)}
+	prof, ok := metricsProfiles[p.lang.Name]
+	f.Metrics = FileMetrics{File: rel, Lang: p.lang.Name, Supported: ok}
+	if ok {
+		walkForFunctions(p.tree.RootNode(), p, prof, toSet(p.lang.Profile.FunctionKinds), &f.Metrics)
+	}
+	return f, nil
+}
+
 // extractFrom runs the tags query and maps captures to Symbols, mirroring
 // grove: @definition.<kind> sets kind+is_definition, @reference.<kind> a
 // reference, @name the identifier. Function/method spans widen to the body and

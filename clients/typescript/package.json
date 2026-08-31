@@ -1,0 +1,9 @@
+{
+  "name": "@pyra/intelligence-client",
+  "version": "1.0.0",
+  "description": "Versioned client for the Pyra intelligence HTTP API",
+  "type": "module",
+  "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" } },
+  "scripts": { "build": "tsc -p tsconfig.json", "test": "node --test --experimental-strip-types test/*.test.ts" },
+  "devDependencies": { "typescript": "5.8.3" }
+}

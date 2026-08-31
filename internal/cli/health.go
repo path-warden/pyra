@@ -21,9 +21,9 @@ var healthCmd = &cobra.Command{
 	Long: `Score every source file across three signals — defect risk,
 maintainability, and performance — from deterministic biomarkers over code
 structure, git history, the dependency graph, and Canon governance, then rank the
-lowest-scoring files and roll up repo KPIs. The scoring kernel is a faithful port
-of repowise (AGPL-3.0); the performance dimension's detectors are deferred (clean
-files score 10.0 on it). No LLM, no network.`,
+lowest-scoring files and roll up repo KPIs. The scoring kernel is an auditable,
+Pyra-owned deterministic heuristic; the performance dimension's detectors are
+deferred (clean files score 10.0 on it). No LLM, no network.`,
 	Args: cobra.MaximumNArgs(1),
 	RunE: runHealth,
 }

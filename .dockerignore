@@ -1,0 +1,23 @@
+.git
+.github
+.gitignore
+.DS_Store
+
+# Local build and test artifacts
+bin
+dist
+coverage.out
+*.test
+*.prof
+
+# Editor and agent state
+.vscode
+.idea
+.codex
+.claude
+
+# Credentials and local configuration
+.env
+.env.*
+*.pem
+*.key

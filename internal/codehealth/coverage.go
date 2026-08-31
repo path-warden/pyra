@@ -18,7 +18,7 @@ type FileCoverage struct {
 const (
 	coverageGapRate       = 0.5
 	untestedHotspotRate   = 0.5
-	coverageGradientScale = 4.0 // deduction = scale × uncovered_fraction (repowise-consistent)
+	coverageGradientScale = 4.0 // bounded linear penalty per uncovered fraction
 )
 
 // ParseCoverage reads a coverage report, auto-detecting LCOV or Cobertura, and

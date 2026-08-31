@@ -13,6 +13,7 @@ import (
 	"github.com/chasedputnam/pyra/internal/canon/validate"
 	"github.com/chasedputnam/pyra/internal/config"
 	"github.com/chasedputnam/pyra/internal/hooks"
+	"github.com/chasedputnam/pyra/internal/intelligence"
 )
 
 var initCmd = &cobra.Command{
@@ -42,6 +43,7 @@ func init() {
 	initCmd.Flags().Bool("force", false, "Overwrite an existing .okf/config.yaml")
 	initCmd.Flags().Bool("quiet", false, "Suppress success output")
 	initCmd.Flags().StringArray("agent", nil, "Agent tool to configure locally (repeatable; use --list-agents)")
+	initCmd.Flags().Bool("intelligence", false, "Initialize the repository intelligence snapshot")
 	initCmd.Flags().Bool("agents-only", false, "Only update AGENTS.md and selected agent MCP configurations; skip store config and hooks")
 	initCmd.Flags().String("kiro-agent", "", "Kiro CLI agent config to update when multiple agents exist")
 	initCmd.Flags().Bool("list-agents", false, "List supported agent identifiers without modifying the repository")
@@ -128,9 +130,18 @@ func runInit(cmd *cobra.Command, args []string) error {
 		reportInitProgress(append(completed, hookCompleted...), hookPending)
 		return err
 	}
-
 	if !quiet {
 		printInitSummary(storeRoot, cfgPath, cfg, plan, hookResults)
+	}
+	intel, _ := cmd.Flags().GetBool("intelligence")
+	if intel {
+		repo, err := intelligence.NewRepository(storeRoot)
+		if err != nil {
+			return fmt.Errorf("initialize intelligence: %w", err)
+		}
+		if _, err := repo.Refresh(cmd.Context(), intelligence.RefreshRequest{Operation: intelligence.OperationRefresh, Full: true, Root: storeRoot}); err != nil {
+			return fmt.Errorf("initialize intelligence: %w", err)
+		}
 	}
 	return nil
 }
@@ -145,7 +156,7 @@ func runAgentOnlyInit(cmd *cobra.Command, storeRoot string, selected []agents.ID
 		printStatus("Error: " + err.Error())
 		return err
 	}
-	for _, name := range []string{"repository-key", "canon-root", "ticketing", "force", "kiro-agent"} {
+	for _, name := range []string{"repository-key", "canon-root", "ticketing", "force", "kiro-agent", "intelligence"} {
 		if cmd.Flags().Changed(name) {
 			err := fmt.Errorf("--%s cannot be used with --agents-only", name)
 			printStatus("Error: " + err.Error())

@@ -22,11 +22,11 @@ func TestParseIDsStableAndDeduplicated(t *testing.T) {
 }
 
 func TestParseIDsRejectsUnknownWithSupportedList(t *testing.T) {
-	_, err := ParseIDs([]string{"cursor"})
+	_, err := ParseIDs([]string{"unknown"})
 	if err == nil {
 		t.Fatal("expected unsupported agent error")
 	}
-	for _, s := range []string{"cursor", "claude", "codex", "opencode", "pi", "kiro"} {
+	for _, s := range []string{"unknown", "claude", "codex", "vscode", "cursor", "opencode", "hermes", "pi", "kiro"} {
 		if !strings.Contains(err.Error(), s) {
 			t.Errorf("error %q missing %q", err, s)
 		}

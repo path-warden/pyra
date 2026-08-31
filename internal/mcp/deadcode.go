@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 
+	"github.com/chasedputnam/pyra/internal/intelligence"
 	"github.com/mark3labs/mcp-go/mcp"
 
 	"github.com/chasedputnam/pyra/internal/deadcode"
@@ -16,7 +17,14 @@ func (s *Server) registerDeadCodeTools() {
 	), s.handleGetDeadCode)
 }
 
-func (s *Server) handleGetDeadCode(_ context.Context, r mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func (s *Server) handleGetDeadCode(ctx context.Context, r mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	if s.repository != nil {
+		result, err := s.repository.Query(ctx, intelligence.QueryRequest{Operation: intelligence.OperationQuery, Mode: "get_dead_code", Limits: intelligence.Limits{MaxResults: 20}})
+		if err != nil {
+			return nil, err
+		}
+		return s.jsonResult(result)
+	}
 	g := s.graphIndex()
 	if g == nil {
 		return s.jsonResult(map[string]any{"available": false, "reason": "no code graph"})

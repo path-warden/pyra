@@ -7,10 +7,9 @@
 // internal/gitint, none of which the authority path may import. A boundary test
 // enforces that internal/canon never depends on this package.
 //
-// The scoring model (feature standardization, the logistic formula, and its
-// learned constants in model_constants.go) is a faithful port of repowise's
-// change-risk model so Pyra is parity-testable against it; the constants are
-// confined to that one file so they can be replaced later.
+// The scorer applies a transparent Pyra-owned heuristic to independently
+// computed just-in-time change metrics. It is deterministic, offline, and
+// deliberately advisory rather than an authority or gate input.
 package changerisk
 
 import (
@@ -19,8 +18,8 @@ import (
 	"strings"
 )
 
-// ChangeFeatures holds the Kamei change metrics for one change (a commit or a
-// base..head range). Field shape mirrors repowise's ChangeFeatures for parity.
+// ChangeFeatures holds common just-in-time change metrics for one change (a
+// commit or a base..head range).
 type ChangeFeatures struct {
 	LA      int     // lines added
 	LD      int     // lines deleted

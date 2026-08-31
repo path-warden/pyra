@@ -1,0 +1,17 @@
+Pyra repository intelligence
+
+This release adds an optional, repository-scoped intelligence layer without changing Canon authority semantics.
+
+Highlights:
+- Durable ignore-aware indexing with atomic incremental refresh, freshness and provenance.
+- Search, context, symbols, dependency paths, execution flows, architecture, conformance, dead-code, code-health, and change-risk analysis.
+- Structural knowledge generation, corrections, rendering styles, coverage import and impacted-test selection, and redacted current-tree/history secret scanning.
+- Explicit multi-repository workspaces with confined paths, bounded fan-out, repository attribution, and partial-failure reporting.
+- Optional OpenAI, OpenRouter, Anthropic, Gemini, local, and OpenAI-compatible prose providers; credentials remain environment-backed and usage records contain billing metadata only.
+- Authenticated HTTP API, responsive dashboard, 17 read-only MCP intelligence tools, TypeScript client, VS Code extension, agent assets, and non-root container packaging.
+- Complete machine-readable mapping for 41 CLI and 17 MCP compatibility capabilities.
+
+Operational notes:
+- Intelligence remains non-authoritative; generated/inferred content cannot become Accepted Canon implicitly.
+- Hosted custom provider endpoints require HTTPS and reject literal private, loopback, and link-local targets. Select the local adapter for private endpoints.
+- `pyra intel delete` and `pyra intel uninstall` require `--apply` and preserve Canon.
