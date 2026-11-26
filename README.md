@@ -1063,6 +1063,25 @@ Exit status 2 means Pyra could not do what it was asked. Exit status 1 still mea
 
 ---
 
+## Judging a change you do not trust
+
+By default `pyra gate` reads its enforcement policy from the store's `.okf/config.yaml` and its Canon from the working tree. When the change was written by someone you do not trust, such as an agent, the change controls both, and can weaken the gate that judges it. Two flags take them from a source the change cannot edit:
+
+- **`--config <file>`** (on `pyra gate` and `pyra risk`) reads the configuration from a file you supply and ignores the store's `.okf/config.yaml`.
+- **`--canon-ref <commit>`** (on `pyra gate`) reads Canon from the git objects of that commit, usually the target branch, instead of the working tree. It also reads the configuration from that commit unless `--config` is given, and uses the default configuration when the commit has none.
+
+```sh
+pyra gate . --diff --risk --canon-ref origin/main
+pyra gate . --diff --risk --config policy.yaml --canon-ref origin/main --read-only
+pyra risk --store . --config policy.yaml --json
+```
+
+With `--canon-ref`, Pyra copies every file under the Canon roots at that commit into a private temporary directory and loads Canon from there, without checking anything out and without looking at the directories above it. The change, its code, and the symbols Canon cites are still read from the working tree, so drift is measured against the change. A symbolic link, a submodule, or a path that is not a plain relative path under a Canon root at that commit is not loaded, and is reported as the blocking finding `canon-ref-unsafe-entry`.
+
+Neither flag ever falls back to the working tree. A commit that does not exist, a `--config` file that cannot be read, or `--recursive` combined with either flag (sub-stores are configured from the working tree) ends the run with exit status 2.
+
+---
+
 ## Appendix: Reference tier and OKF format
 
 The Reference tier is optional supporting material (abundant, summarized, searchable) rendered as an **Open Knowledge Format** (OKF) bundle: human- and agent-readable Markdown with YAML frontmatter, exchangeable without a central registry ([What is OKF?](https://openknowledgeformat.com/what-is-okf)). It is the right tool when you want a large docs corpus usable as agent memory without standing up a vector store.

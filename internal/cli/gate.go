@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -18,6 +19,7 @@ import (
 	"github.com/chasedputnam/pyra/internal/config"
 	"github.com/chasedputnam/pyra/internal/sarif"
 	"github.com/chasedputnam/pyra/internal/store"
+	"github.com/chasedputnam/pyra/internal/trusted"
 )
 
 var gateCmd = &cobra.Command{
@@ -51,6 +53,8 @@ func init() {
 	gateCmd.Flags().String("since", "", "Change-aware: evaluate files changed since this git ref")
 	gateCmd.Flags().Bool("risk", false, "Also score the change for defect risk (implies change-aware; staged by default)")
 	gateCmd.Flags().Bool("recursive", false, "Also gate nested sub-module stores (directories with their own .okf/config.yaml)")
+	gateCmd.Flags().String("config", "", "Read the configuration from this file and ignore the store's .okf/config.yaml")
+	gateCmd.Flags().String("canon-ref", "", "Read Canon, and the configuration unless --config is given, from the git objects of this commit instead of the working tree")
 }
 
 // changeSource builds a changegate.Source from the flags, and reports whether
@@ -90,18 +94,27 @@ func runGate(cmd *cobra.Command, args []string) error {
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	sarifOut, _ := cmd.Flags().GetBool("sarif")
 	recursive, _ := cmd.Flags().GetBool("recursive")
+	configFile, _ := cmd.Flags().GetString("config")
+	canonRef, _ := cmd.Flags().GetString("canon-ref")
 
-	cfg, err := config.Load(storeRoot)
-	if err != nil {
-		return err
+	if recursive && (configFile != "" || canonRef != "") {
+		// A sub-store's configuration is read from the working tree, which the
+		// trusted inputs exist to avoid (OKF-GRGF6NN9NVWE REQ-106).
+		return &ExitError{Code: 2, Err: errors.New("--recursive cannot be combined with --config or --canon-ref")}
 	}
+	inputs, err := trusted.Resolve(storeRoot, trusted.Source{ConfigFile: configFile, CanonRef: canonRef})
+	if err != nil {
+		return &ExitError{Code: 2, Err: err} // never fall back to the working tree (REQ-105)
+	}
+	defer func() { _ = inputs.Cleanup() }()
+
 	src, on := changeSource(cmd)
 	risk, _ := cmd.Flags().GetBool("risk")
 	if risk && !on {
 		// --risk with no explicit source defaults to the staged diff.
 		src, on = changegate.Source{Kind: changegate.SourceStaged}, true
 	}
-	res, changedCount, err := computeGate(storeRoot, cfg, src, on, risk)
+	res, changedCount, err := computeGateWith(storeRoot, inputs, src, on, risk)
 	if err != nil {
 		return err
 	}
@@ -133,6 +146,8 @@ func runGate(cmd *cobra.Command, args []string) error {
 	}
 
 	if !res.Passed() {
+		// os.Exit skips deferred calls, so remove the materialized Canon first.
+		_ = inputs.Cleanup()
 		os.Exit(1)
 	}
 	return nil
@@ -143,9 +158,22 @@ func runGate(cmd *cobra.Command, args []string) error {
 // changed files (-1 when the mode is off). This is the testable core of runGate,
 // separated from rendering and os.Exit.
 func computeGate(storeRoot string, cfg config.Config, src changegate.Source, on, risk bool) (gate.Result, int, error) {
-	res, err := gate.Run(storeRoot, cfg)
+	return computeGateWith(storeRoot, trusted.Resolved{Config: cfg, CanonRoot: storeRoot, CanonFrom: "worktree"}, src, on, risk)
+}
+
+// computeGateWith is computeGate with resolved inputs. Canon and the corpus
+// checks come from inputs.CanonRoot, which is a temporary directory holding a
+// trusted commit's Canon under --canon-ref. The change, its code, and the
+// symbols Canon cites are read from storeRoot, so drift is measured against
+// the change (OKF-GRGF6NN9NVWE REQ-107).
+func computeGateWith(storeRoot string, inputs trusted.Resolved, src changegate.Source, on, risk bool) (gate.Result, int, error) {
+	cfg := inputs.Config
+	res, err := gate.Run(inputs.CanonRoot, cfg)
 	if err != nil {
 		return gate.Result{}, -1, err
+	}
+	if len(inputs.Unsafe) > 0 { // merging nothing would turn "issues": null into [] (REQ-1601)
+		res = res.Merge(gate.ApplyPolicy(cfg, inputs.Unsafe))
 	}
 	if !on {
 		return res, -1, nil
@@ -154,7 +182,11 @@ func computeGate(storeRoot string, cfg config.Config, src changegate.Source, on,
 	if err != nil {
 		return gate.Result{}, -1, err
 	}
-	st, err := store.Load(storeRoot, cfg)
+	load := store.Load
+	if inputs.Isolated {
+		load = store.LoadIsolated
+	}
+	st, err := load(inputs.CanonRoot, cfg)
 	if err != nil {
 		return gate.Result{}, -1, err
 	}
