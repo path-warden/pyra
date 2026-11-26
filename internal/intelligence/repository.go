@@ -636,3 +636,42 @@ func (r *RepositoryBackend) Watch(ctx context.Context, debounce time.Duration) e
 func (r *RepositoryBackend) ExportSnapshot(ctx context.Context, out string) (indexing.Manifest, error) {
 	return r.store.Export(ctx, out)
 }
+
+// ImportSnapshot verifies the snapshot in dir and publishes it with this
+// repository's ID (OKF-GRGF6NN9NVWE REQ-1002, REQ-1003, design 3.9). It refuses
+// a snapshot from another intelligence tool version, and one whose commit is
+// missing from this clone or is not an ancestor of HEAD.
+func (r *RepositoryBackend) ImportSnapshot(ctx context.Context, dir string) (indexing.Manifest, error) {
+	return r.store.Import(ctx, dir, indexing.RepositoryID(r.root), func(m indexing.Manifest) error {
+		if m.Tool != intelligenceToolVersion {
+			return &indexing.ImportError{Reason: indexing.ImportTool, Err: fmt.Errorf("the snapshot was built by %q, and this Pyra reads %q", m.Tool, intelligenceToolVersion)}
+		}
+		return checkAncestor(ctx, r.root, m.Revision)
+	})
+}
+
+// checkAncestor refuses rev unless it names a commit in this clone that is an
+// ancestor of HEAD. A shallow clone can lack the commit or the history between
+// it and HEAD, so each refusal says when the clone is shallow.
+func checkAncestor(ctx context.Context, root, rev string) error {
+	if err := gitexec.CheckRevision(rev); err != nil {
+		return &indexing.ImportError{Reason: indexing.ImportInvalid, Err: err}
+	}
+	git := gitexec.Runner{Dir: root}
+	shallow := ""
+	if out, err := git.OutputContext(ctx, "rev-parse", "--is-shallow-repository"); err == nil && strings.TrimSpace(string(out)) == "true" {
+		shallow = "; this clone is shallow, so fetch deeper history and import again"
+	}
+	if _, err := git.OutputContext(ctx, "cat-file", "-e", rev+"^{commit}"); err != nil {
+		return &indexing.ImportError{Reason: indexing.ImportMissingCommit, Err: fmt.Errorf("the snapshot's commit %s is not in this clone%s", rev, shallow)}
+	}
+	_, err := git.OutputContext(ctx, "merge-base", "--is-ancestor", rev, "HEAD")
+	switch {
+	case err == nil:
+		return nil
+	case gitexec.ExitCode(err) == 1:
+		return &indexing.ImportError{Reason: indexing.ImportNotAncestor, Err: fmt.Errorf("the snapshot's commit %s is not an ancestor of HEAD%s", rev, shallow)}
+	default:
+		return &indexing.ImportError{Reason: indexing.ImportAncestry, Err: fmt.Errorf("could not check that %s is an ancestor of HEAD: %w", rev, err)}
+	}
+}

@@ -12,7 +12,8 @@ import (
 	"github.com/chasedputnam/pyra/internal/statepath"
 )
 
-// snapshotResult is what `pyra intel snapshot export` reports.
+// snapshotResult is what `pyra intel snapshot export` and `import` report.
+// Out is the directory written to, or read from.
 type snapshotResult struct {
 	Operation  string `json:"operation"`
 	Out        string `json:"out"`
@@ -58,7 +59,39 @@ func snapshotExportRun(cmd *cobra.Command, _ []string) error {
 	return nil
 }
 
+// snapshotImportRun verifies the snapshot in DIR and makes it this
+// repository's index (OKF-GRGF6NN9NVWE REQ-1002, REQ-1003). Every refusal exits
+// 2 with the state directory unchanged.
+func snapshotImportRun(cmd *cobra.Command, args []string) error {
+	abs, err := filepath.Abs(args[0])
+	if err != nil {
+		return &ExitError{Code: 2, Err: err}
+	}
+	r, err := openRepo(cmd)
+	if err != nil {
+		return &ExitError{Code: 2, Err: err}
+	}
+	ctx := cmd.Context()
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	m, err := r.ImportSnapshot(ctx, abs)
+	if err != nil {
+		return &ExitError{Code: 2, Err: fmt.Errorf("snapshot import: %w", err)}
+	}
+	res := snapshotResult{Operation: "snapshot_import", Out: abs, Revision: m.Revision, Repository: m.Repository, Segment: m.Segments[0].Name, Checksum: m.Checksum}
+	if jsonFlag(cmd) {
+		emit(res, true)
+	} else {
+		_, _ = fmt.Fprintf(os.Stdout, "imported revision=%s from=%s\n", res.Revision, res.Out)
+	}
+	return nil
+}
+
 func init() {
+	imp := intelCommand("import DIR", "Verify a snapshot directory and make it this repository's index", snapshotImportRun)
+	imp.Args = cobra.ExactArgs(1)
+	snapshotRoot.AddCommand(imp)
 	export := intelCommand("export", "Write the index snapshot and its manifest to an empty directory", snapshotExportRun)
 	export.Flags().String("out", "", "Directory to write: absent or empty")
 	snapshotRoot.AddCommand(export)
