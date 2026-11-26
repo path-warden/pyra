@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -1177,6 +1178,53 @@ func TestGateRangeExitCodes(t *testing.T) {
 		code, out := run(tc.args...)
 		if code != tc.code || !strings.Contains(out, tc.says) {
 			t.Errorf("gate %v: exit %d, want %d containing %q\n%s", tc.args, code, tc.code, tc.says, out)
+		}
+	}
+}
+
+// TestHistoryExitCodes: an incomplete history is an advisory finding, and a
+// change Pyra cannot read, or a history repository without its commits, exits
+// with status 2 (OKF-GRGF6NN9NVWE REQ-501 to REQ-504).
+func TestHistoryExitCodes(t *testing.T) {
+	testkit.HermeticGit(t)
+	src := testkit.NewGitRepo(t)
+	for i := 1; i <= 25; i++ {
+		v := strconv.Itoa(i)
+		src.Commit("c"+v, map[string]string{"a.go": "package a // " + v + "\n", "b.go": "package a // b " + v + "\n"})
+	}
+	full := src.Clone(t)
+	shallow := src.Clone(t, "--depth=1")
+	shallow.Stage(map[string]string{"a.go": "package a // staged\n"})
+	blobless := src.Clone(t, "--filter=blob:none")
+	unrelated := testkit.NewGitRepo(t)
+	unrelated.Commit("x", map[string]string{"x": "x\n"})
+
+	run := func(args ...string) (int, string) {
+		t.Helper()
+		out, err := exec.Command(testBinaryPath, args...).CombinedOutput()
+		var exit *exec.ExitError
+		if errors.As(err, &exit) {
+			return exit.ExitCode(), string(out)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		return 0, string(out)
+	}
+	for _, tc := range []struct {
+		args       []string
+		code       int
+		says, lack string
+	}{
+		{[]string{"gate", shallow.Root, "--diff", "--risk", "--json"}, 0, `"code": "risk-insufficient-history"`, ""},
+		{[]string{"gate", shallow.Root, "--diff", "--risk", "--json", "--history-repo", full.Root}, 0, `"code": "change-risk"`, "risk-insufficient-history"},
+		{[]string{"risk", "--store", shallow.Root, "--json", "--history-repo", full.Root}, 0, `"rank_known": true`, ""},
+		{[]string{"risk", "HEAD", "--store", blobless.Root, "--json"}, 2, "cannot be read", ""},
+		{[]string{"gate", shallow.Root, "--diff", "--risk", "--history-repo", unrelated.Root}, 2, shallow.Git("rev-parse", "HEAD"), ""},
+	} {
+		code, out := run(tc.args...)
+		if code != tc.code || !strings.Contains(out, tc.says) || (tc.lack != "" && strings.Contains(out, tc.lack)) {
+			t.Errorf("pyra %v: exit %d, want %d containing %q without %q\n%s", tc.args, code, tc.code, tc.says, tc.lack, out)
 		}
 	}
 }

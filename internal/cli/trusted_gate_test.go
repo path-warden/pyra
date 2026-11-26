@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/chasedputnam/pyra/internal/changegate"
+	"github.com/chasedputnam/pyra/internal/changerisk"
 	"github.com/chasedputnam/pyra/internal/testkit"
 	"github.com/chasedputnam/pyra/internal/trusted"
 )
@@ -38,7 +39,7 @@ func TestCanonRefResolvesSymbolsAgainstTheChange(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer func() { _ = inputs.Cleanup() }()
-			res, _, err := computeGateWith(r.Root, inputs, changegate.Source{Kind: changegate.SourceStaged}, true, false)
+			res, _, err := computeGateWith(r.Root, inputs, changegate.Source{Kind: changegate.SourceStaged}, true, false, changerisk.Options{})
 			if err != nil {
 				t.Fatal(err)
 			}

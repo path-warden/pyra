@@ -13,6 +13,8 @@
 package changerisk
 
 import (
+	"errors"
+	"fmt"
 	"math"
 	"strings"
 
@@ -162,6 +164,20 @@ func (c Change) Anchor() (anchor, exclude string) {
 // numstat order). Modes without a commit author (staged / since / files) score
 // experience as unknown.
 func (c Change) Extract(root string, exts []string) (ChangeFeatures, []string) {
+	f, paths, _ := c.extract(root, root, exts, false)
+	return f, paths
+}
+
+// ErrUnreadableChange reports that the change itself cannot be measured from
+// the repository, for example because a partial clone lacks the objects its
+// diff needs. Pyra refuses to score such a change rather than score an empty
+// one.
+var ErrUnreadableChange = errors.New("the change cannot be read from this repository")
+
+// extract measures the change in root and reads author experience from
+// expRoot. With strict set, a read that fails because the repository lacks
+// objects is ErrUnreadableChange instead of an empty measurement.
+func (c Change) extract(root, expRoot string, exts []string, strict bool) (ChangeFeatures, []string, error) {
 	if c.Mode == ModeFiles {
 		// No diff to measure line counts; build diffusion from the paths alone.
 		changes := make([]fileChange, 0, len(c.Files))
@@ -170,35 +186,43 @@ func (c Change) Extract(root string, exts []string) (ChangeFeatures, []string) {
 				changes = append(changes, fileChange{Path: p})
 			}
 		}
-		return featuresFromChanges(changes, nil, "", "", "files"), pathsOf(changes)
+		return featuresFromChanges(changes, nil, "", "", "files"), pathsOf(changes), nil
 	}
 
-	var numstat, author, subject, ref, upto string
+	var args []string
+	var author, subject, ref, upto string
 	switch c.Mode {
 	case ModeCommit:
 		author, subject = commitMeta(root, c.SHA)
-		numstat = git(root, "show", c.SHA, "--no-renames", "--numstat", "--format=")
+		args = []string{"show", c.SHA, "--no-renames", "--numstat", "--format="}
 		upto = strings.TrimSpace(git(root, "rev-parse", "--verify", "--quiet", c.SHA+"^"))
 		ref = c.SHA
 		// For the root commit (no parent), author experience is 0 — counting from
 		// the commit itself would include the commit being scored.
 	case ModeRange:
-		numstat = git(root, "diff", "--no-renames", "--numstat", c.Base+".."+c.Head)
+		args = []string{"diff", "--no-renames", "--numstat", c.Base + ".." + c.Head}
 		author, subject = commitMeta(root, c.Head)
 		upto, ref = c.Base, c.Base+".."+c.Head
 	case ModeSince:
-		numstat = git(root, "diff", "--no-renames", "--numstat", c.Ref)
+		args = []string{"diff", "--no-renames", "--numstat", c.Ref}
 		ref = "since " + c.Ref
 	default: // ModeStaged
-		numstat = git(root, "diff", "--cached", "--no-renames", "--numstat")
+		args = []string{"diff", "--cached", "--no-renames", "--numstat"}
 		ref = "staged"
 	}
-	changes := parseNumstat(numstat, exts)
+	out, err := gitexec.Runner{Dir: root}.Output(args...)
+	if err != nil && strict && gitexec.IsMissingObjects(err) {
+		// A repository that lacks the objects the diff needs would measure an
+		// empty change. Outside a repository the diff degrades to nothing, as
+		// it always has (change-risk REQ-403).
+		return ChangeFeatures{}, nil, fmt.Errorf("%w: %v", ErrUnreadableChange, err)
+	}
+	changes := parseNumstat(string(out), exts)
 	var exp *int
 	if c.Mode == ModeCommit || c.Mode == ModeRange {
-		exp = authorExperience(root, author, upto)
+		exp = authorExperience(expRoot, author, upto)
 	}
-	return featuresFromChanges(changes, exp, author, subject, ref), pathsOf(changes)
+	return featuresFromChanges(changes, exp, author, subject, ref), pathsOf(changes), nil
 }
 
 func pathsOf(changes []fileChange) []string {

@@ -56,13 +56,21 @@ type History struct {
 // git repository (callers then degrade). Additive: the change-risk-facing methods
 // (Churn / CoChangePartners / AuthorCommits) keep their original behavior.
 func New(root string, window int) (*History, bool) {
+	h, err := NewAt(root, window, "")
+	return h, err == nil
+}
+
+// NewAt is New with the walk starting at rev instead of HEAD, and the git read
+// error returned instead of a flag, so a caller can tell a repository with no
+// history from one whose history it cannot read. On error the History is empty.
+func NewAt(root string, window int, rev string) (*History, error) {
 	if window <= 0 {
 		window = DefaultWindow
 	}
 	empty := &History{root: root, files: map[string]*FileHistory{}}
-	recs, asOf, capped, ok := walk(root, window)
-	if !ok {
-		return empty, false
+	recs, asOf, capped, err := walk(root, window, rev)
+	if err != nil {
+		return empty, err
 	}
 	files := buildFileHistories(recs, asOf)
 	ordered := make([]*FileHistory, 0, len(files))
@@ -71,7 +79,7 @@ func New(root string, window int) (*History, bool) {
 	}
 	sort.Slice(ordered, func(i, j int) bool { return ordered[i].Path < ordered[j].Path })
 	rankFiles(ordered)
-	return &History{root: root, asOf: asOf, capped: capped, files: files, ordered: ordered}, true
+	return &History{root: root, asOf: asOf, capped: capped, files: files, ordered: ordered}, nil
 }
 
 // AsOf returns the anchor timestamp (HEAD's commit time) used for all windows.

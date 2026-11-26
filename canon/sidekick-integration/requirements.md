@@ -118,6 +118,7 @@ make Pyra an audit store: Sidekick keeps the run ledger and the decision records
 - [REQ-503] WHEN `--history-repo PATH` is given THEN Pyra SHALL read the baseline sample, the co-change partners, and author experience from PATH, and SHALL read the change itself from the store.
 - [REQ-504] IF PATH does not contain the base commit of the change THEN Pyra SHALL refuse the run with exit status 2 and an error that names the missing commit.
 - [REQ-505] The evidence document SHALL record the history used: its repository source (store or history repository), the number of commits sampled, and whether the repository was shallow or partial.
+- [REQ-506] IF the change itself cannot be read because the repository lacks objects THEN Pyra SHALL exit with status 2 and SHALL NOT score it.
 
 ### Requirement 6: Configurable source-to-test mapping
 

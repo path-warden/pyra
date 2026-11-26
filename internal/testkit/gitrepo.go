@@ -129,3 +129,38 @@ func sortedKeys(m map[string]string) []string {
 	sort.Strings(keys)
 	return keys
 }
+
+// Clone clones the repository into a new temporary directory over file://,
+// with extra clone arguments such as "--depth=1" or "--filter=blob:none", and
+// returns the clone. A filter needs a real transport, so Clone passes
+// --no-local and lets the source serve filters.
+func (r *GitRepo) Clone(t testing.TB, args ...string) *GitRepo {
+	t.Helper()
+	r.Git("config", "uploadpack.allowFilter", "true")
+	dst := t.TempDir()
+	if real, err := filepath.EvalSymlinks(dst); err == nil {
+		dst = real
+	}
+	dst = filepath.Join(dst, "clone")
+	cmd := exec.Command("git", append(append([]string{"-c", "protocol.file.allow=always", "clone", "-q", "--no-local"}, args...), "file://"+r.Root, dst)...)
+	cmd.Env = r.env()
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git clone %v: %v\n%s", args, err, out)
+	}
+	return &GitRepo{t: t, Root: dst, commits: r.commits}
+}
+
+// ObjectCount returns how many objects the repository holds, loose and packed.
+// A test compares it before and after a run to prove nothing was fetched.
+func (r *GitRepo) ObjectCount() int {
+	r.t.Helper()
+	total := 0
+	for _, line := range strings.Split(r.Git("count-objects", "-v"), "\n") {
+		key, value, _ := strings.Cut(line, ": ")
+		if key == "count" || key == "in-pack" {
+			n, _ := strconv.Atoi(strings.TrimSpace(value))
+			total += n
+		}
+	}
+	return total
+}

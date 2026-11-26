@@ -33,13 +33,19 @@ const (
 // sha / author name / committer timestamp, followed by --numstat rows.
 const gitLogFormat = "--format=" + recSep + "%H" + fieldSep + "%an" + fieldSep + "%ct" + fieldSep + "%s"
 
-// walk runs one bounded `git log --numstat` over root and returns the parsed
-// records, the anchor timestamp asOf (the max commit ts = HEAD's commit time),
-// whether the walk hit the window cap, and ok=false when root is not a git repo.
-func walk(root string, window int) (recs []commitRec, asOf int64, capped bool, ok bool) {
-	out, err := gitexec.Runner{Dir: root}.Output("log", "-n"+itoa(window), "--no-merges", "--no-renames", "--date-order", gitLogFormat, "--numstat")
+// walk runs one bounded `git log --numstat` over root, from rev or from HEAD
+// when rev is empty, and returns the parsed records, the anchor timestamp asOf
+// (the max commit ts = the starting commit's time), and whether the walk hit
+// the window cap. The error is the failed git read: not a repository, a
+// revision that does not exist, or objects that a partial clone lacks.
+func walk(root string, window int, rev string) (recs []commitRec, asOf int64, capped bool, err error) {
+	args := []string{"log", "-n" + itoa(window), "--no-merges", "--no-renames", "--date-order", gitLogFormat, "--numstat"}
+	if rev != "" {
+		args = append(args, rev, "--")
+	}
+	out, err := gitexec.Runner{Dir: root}.Output(args...)
 	if err != nil {
-		return nil, 0, false, false
+		return nil, 0, false, err
 	}
 	recs = parseLog(string(out))
 	for _, r := range recs {
@@ -47,7 +53,7 @@ func walk(root string, window int) (recs []commitRec, asOf int64, capped bool, o
 			asOf = r.TS
 		}
 	}
-	return recs, asOf, len(recs) >= window, true
+	return recs, asOf, len(recs) >= window, nil
 }
 
 // parseLog parses `git log <gitLogFormat> --numstat` output into records. Pure
