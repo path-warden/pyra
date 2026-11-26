@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/pelletier/go-toml/v2"
+
+	"github.com/chasedputnam/pyra/internal/testkit"
 )
 
 var testBinaryPath string
@@ -790,4 +792,74 @@ func TestE2EHooksInstallUninstall(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(storeDir, ".kiro", "hooks", "pyra-gate.json")); !os.IsNotExist(err) {
 		t.Error("kiro-ide hook file should be removed after uninstall")
 	}
+}
+
+// TestPreCommitReadsHookIndex proves that `pyra gate --diff` run from a git
+// hook reads the index git hands the hook through GIT_INDEX_FILE, not
+// .git/index (OKF-GRGF6NN9NVWE REQ-204). The hardened git runner must keep
+// passing that variable through, or the gate would judge the wrong change.
+//
+// `git commit -o <path>` commits only that path from a temporary index and runs
+// the pre-commit hook with GIT_INDEX_FILE set to it. The governed file is
+// changed in the working tree but never staged in .git/index, so the change
+// exists only in the temporary index: the gate blocks the commit only if it
+// reads the hook's index. Pyra's managed hook runs plain `pyra gate`, which
+// reads no index, so this test installs one that runs `pyra gate --diff`.
+func TestPreCommitReadsHookIndex(t *testing.T) {
+	testkit.HermeticGit(t)
+	r := testkit.NewGitRepo(t)
+	r.Commit("seed", map[string]string{
+		".gitignore":       ".pyra/\n",
+		".okf/config.yaml": "enforcement:\n  blocking: [canon-governed-change]\n",
+		"canon/store.md":   testkitDecision("store/store.go"),
+		"store/store.go":   "package store\n\nfunc Put() {}\n",
+		"README.md":        "# app\n",
+	})
+	report := filepath.Join(t.TempDir(), "gate.json")
+	hook := "#!/bin/sh\nexec '" + testBinaryPath + "' gate '" + r.Root + "' --diff --json > '" + report + "'\n"
+	if err := os.WriteFile(filepath.Join(r.Root, ".git", "hooks", "pre-commit"), []byte(hook), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	// Control: a commit of an ungoverned file passes the hook.
+	r.Write(map[string]string{"README.md": "# app\n\nMore.\n"})
+	if _, stderr, err := r.TryGit("commit", "-q", "-o", "README.md", "-m", "docs"); err != nil {
+		t.Fatalf("an ungoverned commit was blocked: %v\n%s", err, stderr)
+	}
+
+	// The governed change exists only in the index git builds for the hook.
+	r.Write(map[string]string{"store/store.go": "package store\n\nfunc Put() { _ = 1 }\n"})
+	if staged := r.Git("diff", "--cached", "--name-only"); staged != "" {
+		t.Fatalf(".git/index must hold no staged change, has: %s", staged)
+	}
+	if _, _, err := r.TryGit("commit", "-q", "-o", "store/store.go", "-m", "change the governed file"); err == nil {
+		t.Fatal("the commit of a governed file passed: the gate did not read the hook's index")
+	}
+	body, err := os.ReadFile(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var res struct {
+		Blocking int `json:"blocking"`
+		Issues   []struct {
+			Code string `json:"code"`
+			Path string `json:"path"`
+		} `json:"issues"`
+	}
+	if err := json.Unmarshal(body, &res); err != nil {
+		t.Fatalf("gate report is not JSON: %v\n%s", err, body)
+	}
+	found := false
+	for _, iss := range res.Issues {
+		if iss.Code == "canon-governed-change" && iss.Path == "store/store.go" {
+			found = true
+		}
+	}
+	if res.Blocking == 0 || !found {
+		t.Fatalf("want a blocking canon-governed-change on store/store.go, got:\n%s", body)
+	}
+}
+
+func testkitDecision(governed string) string {
+	return "---\nschema_version: 1\nid: OKF-0000000E2E01\ntype: decision\n---\n\n# Store Decision\n\n## Status\n\nAccepted\n\n## Context\n\nThe file " + governed + " must keep every value in memory.\n\n## Decision\n\nWe SHALL keep every value in memory.\n\n## Consequences\n\nReads stay fast.\n"
 }

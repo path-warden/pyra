@@ -1,0 +1,43 @@
+{
+  "issues": [
+    {
+      "severity": "warning",
+      "code": "canon-governed-change",
+      "message": "src/main/java/com/acme/store/Store.java is governed by OKF-0000000C0J01 (decision, accepted): Store Decision",
+      "path": "src/main/java/com/acme/store/Store.java"
+    },
+    {
+      "severity": "warning",
+      "code": "change-risk",
+      "message": "Typical (65th pct of this repo) — raw 2.3/10 (uncalibrated)"
+    },
+    {
+      "severity": "warning",
+      "code": "risk-governance",
+      "message": "src/main/java/com/acme/store/Store.java is governed by OKF-0000000C0J01 (decision, accepted): Store Decision",
+      "path": "src/main/java/com/acme/store/Store.java"
+    },
+    {
+      "severity": "warning",
+      "code": "risk-missing-cochanges",
+      "message": "src/main/java/com/acme/store/Store.java usually changes with, but the change omits: src/main/java/com/acme/store/StoreConfig.java",
+      "path": "src/main/java/com/acme/store/Store.java"
+    },
+    {
+      "severity": "warning",
+      "code": "risk-missing-tests",
+      "message": "src/main/java/com/acme/store/Store.java changed without a test (expected one of: src/main/java/com/acme/store/StoreTest.java) in the change",
+      "path": "src/main/java/com/acme/store/Store.java"
+    },
+    {
+      "severity": "warning",
+      "code": "risk-will-break",
+      "message": "src/main/java/com/acme/store/Store.java is referenced by 2 file(s) outside the change: src/main/java/com/acme/app/App.java, src/test/java/com/acme/store/StoreTest.java",
+      "path": "src/main/java/com/acme/store/Store.java"
+    }
+  ],
+  "blocking": 0,
+  "advisory": 6,
+  "artifact_count": 1
+}
+

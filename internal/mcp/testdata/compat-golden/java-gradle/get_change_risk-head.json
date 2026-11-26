@@ -1,0 +1,141 @@
+{
+  "result": {
+    "operation": "query",
+    "items": [
+      {
+        "id": "change-risk:HEAD",
+        "title": "Change risk (HEAD)",
+        "summary": "Below typical (30th pct of this repo) — raw 1.1/10 (uncalibrated)",
+        "score": 1.1,
+        "authority": "inferred",
+        "freshness": "fresh",
+        "evidence": [
+          {
+            "kind": "measured",
+            "authority": "inferred",
+            "freshness": "fresh",
+            "repository": "$REPOSITORY_ID",
+            "revision": "bfa33fd1955890a2e0a7a2cfcb4f809abcaf49a2-dirty-c760db6fc915d647c7b77b5dae7006cb6c8115053e47a519e27d4f4f9df0a0d7"
+          }
+        ]
+      },
+      {
+        "id": "directive:000:risk-missing-tests",
+        "title": "risk-missing-tests",
+        "summary": "src/main/java/com/acme/app/App.java changed without a test (expected one of: src/main/java/com/acme/app/AppTest.java) in the change",
+        "path": "src/main/java/com/acme/app/App.java",
+        "authority": "inferred",
+        "freshness": "fresh",
+        "evidence": [
+          {
+            "kind": "measured",
+            "authority": "inferred",
+            "freshness": "fresh",
+            "repository": "$REPOSITORY_ID",
+            "path": "src/main/java/com/acme/app/App.java",
+            "revision": "bfa33fd1955890a2e0a7a2cfcb4f809abcaf49a2-dirty-c760db6fc915d647c7b77b5dae7006cb6c8115053e47a519e27d4f4f9df0a0d7"
+          }
+        ]
+      }
+    ],
+    "data": {
+      "score": 1.1,
+      "probability": 0.114115811,
+      "priority": "Below typical",
+      "percentile": 30.434782609,
+      "rank_known": true,
+      "drivers": [
+        {
+          "Feature": "la",
+          "Value": 1,
+          "Contribution": 0.381230949,
+          "Label": "more lines added than baseline",
+          "Known": true
+        },
+        {
+          "Feature": "ld",
+          "Value": 1,
+          "Contribution": 0.173286795,
+          "Label": "more lines deleted than baseline",
+          "Known": true
+        },
+        {
+          "Feature": "nf",
+          "Value": 1,
+          "Contribution": 0.485203026,
+          "Label": "more files than baseline",
+          "Known": true
+        },
+        {
+          "Feature": "nd",
+          "Value": 1,
+          "Contribution": 0.207944154,
+          "Label": "more directories than baseline",
+          "Known": true
+        },
+        {
+          "Feature": "ns",
+          "Value": 1,
+          "Contribution": 0.173286795,
+          "Label": "more subsystems than baseline",
+          "Known": true
+        },
+        {
+          "Feature": "entropy",
+          "Value": 0,
+          "Contribution": 0,
+          "Label": "more scattered than baseline",
+          "Known": true
+        },
+        {
+          "Feature": "exp",
+          "Value": 22,
+          "Contribution": -0.470324132,
+          "Label": "more experienced author than baseline",
+          "Known": true
+        }
+      ],
+      "directives": [
+        {
+          "Code": "risk-missing-tests",
+          "File": "src/main/java/com/acme/app/App.java",
+          "Message": "src/main/java/com/acme/app/App.java changed without a test (expected one of: src/main/java/com/acme/app/AppTest.java) in the change"
+        }
+      ],
+      "features": {
+        "LA": 1,
+        "LD": 1,
+        "NF": 1,
+        "ND": 1,
+        "NS": 1,
+        "Entropy": 0,
+        "Exp": 22,
+        "Author": "Pyra Fixture",
+        "Subject": "app: revision 22",
+        "Ref": "HEAD"
+      },
+      "ref": "HEAD"
+    },
+    "page": {
+      "limit": 20,
+      "returned": 2,
+      "total": 2,
+      "has_more": false
+    },
+    "provenance": {
+      "source": "live_analysis",
+      "provider": "builtin",
+      "revision": "bfa33fd1955890a2e0a7a2cfcb4f809abcaf49a2-dirty-c760db6fc915d647c7b77b5dae7006cb6c8115053e47a519e27d4f4f9df0a0d7",
+      "authority": "inferred",
+      "freshness": "fresh"
+    }
+  },
+  "_meta": {
+    "indexed_revision": "bfa33fd1955890a2e0a7a2cfcb4f809abcaf49a2-dirty-c760db6fc915d647c7b77b5dae7006cb6c8115053e47a519e27d4f4f9df0a0d7",
+    "live_head": "bfa33fd1955890a2e0a7a2cfcb4f809abcaf49a2",
+    "stale": false,
+    "index_age_seconds": 0,
+    "timing_ms": 0,
+    "evidence_basis": "live_git"
+  }
+}

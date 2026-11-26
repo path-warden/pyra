@@ -1,0 +1,94 @@
+{
+  "score": 2.3,
+  "probability": 0.231863729,
+  "priority": "Typical",
+  "percentile": 65.217391304,
+  "rank_known": true,
+  "drivers": [
+    {
+      "Feature": "la",
+      "Value": 3,
+      "Contribution": 0.762461899,
+      "Label": "more lines added than baseline",
+      "Known": true
+    },
+    {
+      "Feature": "ld",
+      "Value": 1,
+      "Contribution": 0.173286795,
+      "Label": "more lines deleted than baseline",
+      "Known": true
+    },
+    {
+      "Feature": "nf",
+      "Value": 1,
+      "Contribution": 0.485203026,
+      "Label": "more files than baseline",
+      "Known": true
+    },
+    {
+      "Feature": "nd",
+      "Value": 1,
+      "Contribution": 0.207944154,
+      "Label": "more directories than baseline",
+      "Known": true
+    },
+    {
+      "Feature": "ns",
+      "Value": 1,
+      "Contribution": 0.173286795,
+      "Label": "more subsystems than baseline",
+      "Known": true
+    },
+    {
+      "Feature": "entropy",
+      "Value": 0,
+      "Contribution": 0,
+      "Label": "more scattered than baseline",
+      "Known": true
+    },
+    {
+      "Feature": "exp",
+      "Value": 0,
+      "Contribution": 0,
+      "Label": "exp (unknown)",
+      "Known": false
+    }
+  ],
+  "directives": [
+    {
+      "Code": "risk-governance",
+      "File": "store/store.go",
+      "Message": "store/store.go is governed by OKF-0000000C0G01 (decision, accepted): Store Decision"
+    },
+    {
+      "Code": "risk-missing-cochanges",
+      "File": "store/store.go",
+      "Message": "store/store.go usually changes with, but the change omits: store/config.go"
+    },
+    {
+      "Code": "risk-missing-tests",
+      "File": "store/store.go",
+      "Message": "store/store.go changed without a test (expected one of: store/store_test.go) in the change"
+    },
+    {
+      "Code": "risk-will-break",
+      "File": "store/store.go",
+      "Message": "store/store.go is referenced by 2 file(s) outside the change: app/app.go, store/store_test.go"
+    }
+  ],
+  "features": {
+    "LA": 3,
+    "LD": 1,
+    "NF": 1,
+    "ND": 1,
+    "NS": 1,
+    "Entropy": 0,
+    "Exp": null,
+    "Author": "",
+    "Subject": "",
+    "Ref": "staged"
+  },
+  "ref": "staged"
+}
+

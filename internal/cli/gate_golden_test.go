@@ -78,7 +78,15 @@ func normalizeGateRoot(root string, data []byte) []byte {
 
 func compareGateGolden(t *testing.T, path string, got []byte) {
 	t.Helper()
-	if *updateGateGolden {
+	compareGoldenFile(t, path, got, *updateGateGolden, "-update-gate-golden")
+}
+
+// compareGoldenFile fails the test unless got equals the golden at path. With
+// update set it rewrites the golden instead. updateFlag names the flag in the
+// failure message.
+func compareGoldenFile(t *testing.T, path string, got []byte, update bool, updateFlag string) {
+	t.Helper()
+	if update {
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -89,10 +97,10 @@ func compareGateGolden(t *testing.T, path string, got []byte) {
 	}
 	want, err := os.ReadFile(path)
 	if err != nil {
-		t.Fatalf("missing gate golden %s (run with -update-gate-golden only for an approved gate change): %v", path, err)
+		t.Fatalf("missing golden %s (run with %s only for an approved output change): %v", path, updateFlag, err)
 	}
 	if string(want) != string(got) {
-		t.Fatalf("gate output drifted from %s\n--- want\n%s\n--- got\n%s", path, want, got)
+		t.Fatalf("output drifted from %s\n--- want\n%s\n--- got\n%s", path, want, got)
 	}
 }
 
