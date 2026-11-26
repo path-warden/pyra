@@ -36,6 +36,7 @@ type Facts struct {
 	File         string   `json:"file,omitempty"`
 	Line         int      `json:"line,omitempty"`
 	Artifact     string   `json:"artifact,omitempty"`      // governing Canon ID
+	Requirement  string   `json:"requirement,omitempty"`   // a requirement ID within Artifact
 	Symbol       string   `json:"symbol,omitempty"`        // cited symbol ID
 	ExpectedTest string   `json:"expected_test,omitempty"` // a missing test's path
 	Reason       string   `json:"reason,omitempty"`        // a closed-set reason or a rule name

@@ -37,6 +37,7 @@ type Rule struct {
 }
 
 var rules = []Rule{
+	{Code: "requirement-ungrounded", DefaultSeverity: model.SeverityWarning, Since: "1.3.0", Components: []string{"changegate"}, Deterministic: true},
 	{Code: "change-outside-plan", DefaultSeverity: model.SeverityError, Since: "1.3.0", Components: []string{"changegate"}, Deterministic: true},
 	{Code: "plan-digest-mismatch", DefaultSeverity: model.SeverityError, Since: "1.3.0", Components: []string{"changegate"}, Deterministic: true},
 	{Code: "plan-unavailable", DefaultSeverity: model.SeverityError, Since: "1.3.0", Components: []string{"changegate"}, Deterministic: true},

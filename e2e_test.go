@@ -1654,3 +1654,40 @@ func TestPlanScopeThroughTheCLI(t *testing.T) {
 		t.Errorf("the evidence must record the plan: %v\n%s", err, data)
 	}
 }
+
+// TestGroundingThroughTheCLI: --grounding all runs without a change source and
+// is advisory, the evidence records the mode, and misused grounding flags exit
+// with status 2 (OKF-GRGF6NN9NVWE REQ-901 to REQ-903).
+func TestGroundingThroughTheCLI(t *testing.T) {
+	testkit.HermeticGit(t)
+	r := testkit.NewGitRepo(t)
+	r.Commit("seed", map[string]string{
+		"canon/req.md": "---\nschema_version: 1\nid: OKF-0000000GRE01\ntype: requirement\n---\n\n# Requirements\n\n## Problem\n\nA problem.\n\n## Requirements\n\n- [REQ-101] The system SHALL put, in store/a.go.\n- [REQ-102] The system SHALL get.\n",
+		"store/a.go":   "package store\n",
+	})
+	run := func(args ...string) (int, string) {
+		t.Helper()
+		out, err := exec.Command(testBinaryPath, append([]string{"gate", r.Root, "--json"}, args...)...).CombinedOutput()
+		var exit *exec.ExitError
+		if errors.As(err, &exit) {
+			return exit.ExitCode(), string(out)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		return 0, string(out)
+	}
+	ev := filepath.Join(t.TempDir(), "evidence.json")
+	code, out := run("--grounding", "all", "--evidence", ev)
+	if code != 0 || strings.Count(out, `"code": "requirement-ungrounded"`) != 1 || !strings.Contains(out, "REQ-102") {
+		t.Fatalf("--grounding all: exit %d, want 0 with one advisory finding for REQ-102\n%s", code, out)
+	}
+	if data, _ := os.ReadFile(ev); !strings.Contains(string(data), `"grounding": "all"`) || !strings.Contains(string(data), `"requirement": "REQ-102"`) {
+		t.Errorf("the evidence must record the mode and the requirement:\n%s", data)
+	}
+	for _, args := range [][]string{{"--grounding", "plan"}, {"--grounding", "some"}} {
+		if code, out := run(args...); code != 2 {
+			t.Errorf("gate %v: exit %d, want 2\n%s", args, code, out)
+		}
+	}
+}

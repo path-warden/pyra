@@ -56,6 +56,7 @@ func init() {
 	gateCmd.Flags().Bool("recursive", false, "Also gate nested sub-module stores (directories with their own .okf/config.yaml)")
 	gateCmd.Flags().String("config", "", "Read the configuration from this file and ignore the store's .okf/config.yaml")
 	gateCmd.Flags().String("plan", "", "Change-aware: report each changed file that this approved plan artifact does not name (implies the staged diff when no change source is given)")
+	gateCmd.Flags().String("grounding", "", "Report requirements no line ties to code that exists: \"plan\" for the --plan artifact's requirements (the default with --plan), \"all\" for every Accepted requirement")
 	gateCmd.Flags().String("plan-sha256", "", "With --plan, require the plan's bytes to have this SHA-256, the version that was approved")
 	gateCmd.Flags().String("evidence", "", "Also write a pyra.evidence/v1 document to this file: the inputs, the subject, and the result with typed facts")
 	gateCmd.Flags().String("evaluation-time", "", "With --evidence, record this RFC 3339 time verbatim instead of omitting the evaluation time")
@@ -156,7 +157,16 @@ func runGate(cmd *cobra.Command, args []string) error {
 		// Plan scope judges a change; with no source, judge the staged one.
 		src, on = changegate.Source{Kind: changegate.SourceStaged}, true
 	}
-	run, err := computeGateRun(storeRoot, inputs, src, on, risk, changerisk.Options{HistoryRepo: historyRepo}, plan)
+	grounding, _ := cmd.Flags().GetString("grounding")
+	switch {
+	case grounding == "" && plan.ID != "":
+		grounding = changegate.GroundingPlan // --plan checks the plan's requirements (REQ-901)
+	case grounding == changegate.GroundingPlan && plan.ID == "":
+		return &ExitError{Code: 2, Err: errors.New("--grounding plan needs --plan")}
+	case grounding != "" && grounding != changegate.GroundingPlan && grounding != changegate.GroundingAll:
+		return &ExitError{Code: 2, Err: fmt.Errorf("--grounding must be %q or %q, not %q", changegate.GroundingPlan, changegate.GroundingAll, grounding)}
+	}
+	run, err := computeGateRun(storeRoot, inputs, src, on, risk, changerisk.Options{HistoryRepo: historyRepo}, gateChecks{Plan: plan, Grounding: grounding})
 	if cannotEvaluate(err) {
 		return &ExitError{Code: 2, Err: err} // could not evaluate, not a failed check
 	}
@@ -167,7 +177,7 @@ func runGate(cmd *cobra.Command, args []string) error {
 	if evidencePath != "" {
 		// Before rendering and before os.Exit, and while a materialized Canon
 		// still exists for its digest.
-		if err := writeEvidence(evidencePath, evalTime, storeRoot, inputs, src, on, risk, plan.ID, run); err != nil {
+		if err := writeEvidence(evidencePath, evalTime, storeRoot, inputs, src, on, risk, gateChecks{Plan: plan, Grounding: grounding}, run); err != nil {
 			return &ExitError{Code: 2, Err: fmt.Errorf("--evidence: %w", err)}
 		}
 	}
@@ -229,7 +239,7 @@ func cannotEvaluate(err error) bool {
 // symbols Canon cites are read from storeRoot, so drift is measured against
 // the change (OKF-GRGF6NN9NVWE REQ-107).
 func computeGateWith(storeRoot string, inputs trusted.Resolved, src changegate.Source, on, risk bool, riskOpts changerisk.Options) (gate.Result, int, error) {
-	run, err := computeGateRun(storeRoot, inputs, src, on, risk, riskOpts, changegate.PlanCheck{})
+	run, err := computeGateRun(storeRoot, inputs, src, on, risk, riskOpts, gateChecks{})
 	return run.Result, run.Changed, err
 }
 
@@ -241,7 +251,13 @@ type gateRun struct {
 	Risk    *changerisk.Report
 }
 
-func computeGateRun(storeRoot string, inputs trusted.Resolved, src changegate.Source, on, risk bool, riskOpts changerisk.Options, plan changegate.PlanCheck) (gateRun, error) {
+// gateChecks are the requested checks beyond governance and change risk.
+type gateChecks struct {
+	Plan      changegate.PlanCheck
+	Grounding string // "", changegate.GroundingPlan, or changegate.GroundingAll
+}
+
+func computeGateRun(storeRoot string, inputs trusted.Resolved, src changegate.Source, on, risk bool, riskOpts changerisk.Options, checks gateChecks) (gateRun, error) {
 	none := gateRun{Changed: -1}
 	cfg := inputs.Config
 	res, err := gate.Run(inputs.CanonRoot, cfg)
@@ -257,12 +273,8 @@ func computeGateRun(storeRoot string, inputs trusted.Resolved, src changegate.So
 		res = res.Merge(gate.ApplyPolicy(cfg, bad))
 	}
 	riskOpts.TestMapping = cfg.ChangeRisk.TestMapping
-	if !on {
+	if !on && checks.Grounding == "" {
 		return gateRun{Result: res, Changed: -1}, nil
-	}
-	files, err := changegate.ChangedFiles(storeRoot, src)
-	if err != nil {
-		return none, err
 	}
 	load := store.Load
 	if inputs.Isolated {
@@ -274,19 +286,31 @@ func computeGateRun(storeRoot string, inputs trusted.Resolved, src changegate.So
 	}
 	defer func() { _ = st.Close() }()
 	ops := codeintel.NewOps(nil, storeRoot)
-	res = res.Merge(gate.ApplyPolicy(cfg, changegate.Evaluate(st, ops, files)))
-	if plan.ID != "" {
-		res = res.Merge(gate.ApplyPolicy(cfg, changegate.EvaluatePlan(st, plan, files)))
-	}
 
-	run := gateRun{Changed: len(files)}
-	if risk {
-		rep, err := changerisk.Assess(storeRoot, storeRoot, riskChange(src), st, ops, riskOpts)
+	run := gateRun{Changed: -1}
+	if on {
+		files, err := changegate.ChangedFiles(storeRoot, src)
 		if err != nil {
 			return none, err
 		}
-		res = res.Merge(gate.ApplyPolicy(cfg, rep.Issues()))
-		run.Risk = &rep
+		run.Changed = len(files)
+		res = res.Merge(gate.ApplyPolicy(cfg, changegate.Evaluate(st, ops, files)))
+		if checks.Plan.ID != "" {
+			res = res.Merge(gate.ApplyPolicy(cfg, changegate.EvaluatePlan(st, checks.Plan, files)))
+		}
+		if risk {
+			rep, err := changerisk.Assess(storeRoot, storeRoot, riskChange(src), st, ops, riskOpts)
+			if err != nil {
+				return none, err
+			}
+			res = res.Merge(gate.ApplyPolicy(cfg, rep.Issues()))
+			run.Risk = &rep
+		}
+	}
+	if checks.Grounding != "" {
+		if ungrounded := changegate.EvaluateGrounding(st, ops, storeRoot, checks.Grounding, checks.Plan.ID); len(ungrounded) > 0 {
+			res = res.Merge(gate.ApplyPolicy(cfg, ungrounded))
+		}
 	}
 	run.Result = res
 	return run, nil
