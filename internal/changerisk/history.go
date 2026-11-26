@@ -105,8 +105,11 @@ func historyRevisions(store, hist string, ch Change) (resolved Change, anchor st
 		if resolved.Head, err = id(ch.Head); err != nil {
 			return Change{}, "", err
 		}
-		anchor = resolved.Head
-		needs = append(needs, need{resolved.Base, "base"}, need{resolved.Head, "head"})
+		// The history repository is usually the target branch's clone, which
+		// does not hold the change's own commits, so the history reads start at
+		// the base: the change is ranked against the history it was made on.
+		anchor = resolved.Base
+		needs = append(needs, need{resolved.Base, "base"})
 	case ModeSince:
 		if resolved.Ref, err = id(ch.Ref); err != nil {
 			return Change{}, "", err

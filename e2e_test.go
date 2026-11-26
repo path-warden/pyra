@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -9,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -16,6 +18,8 @@ import (
 
 	"github.com/pelletier/go-toml/v2"
 
+	"github.com/chasedputnam/pyra/internal/changegate"
+	"github.com/chasedputnam/pyra/internal/evidence"
 	"github.com/chasedputnam/pyra/internal/testkit"
 )
 
@@ -1323,4 +1327,271 @@ func TestEvidenceThroughTheCLI(t *testing.T) {
 			t.Errorf("gate %v: err = %v, want exit 2\n%s", args, err, msg)
 		}
 	}
+}
+
+// TestPipelineProfile runs the two command lines Sidekick runs (design 1.1), on
+// a change whose author weakened the policy and edited the governing Canon in
+// the tree, in a clone whose git configuration names a hostile command for
+// every vector, with a shallow store and a full history repository. It closes
+// the Must tier (OKF-GRGF6NN9NVWE Requirements 1 to 7 and 16).
+func TestPipelineProfile(t *testing.T) {
+	testkit.HermeticGit(t)
+	const strict = "enforcement:\n  blocking: [canon-governed-change]\n"
+	upstream := testkit.NewGitRepo(t)
+	upstream.Commit("seed", map[string]string{
+		".gitignore":          ".pyra/\n",
+		".okf/config.yaml":    strict,
+		"go.mod":              "module example.com/app\n\ngo 1.22\n",
+		"canon/store.md":      testkitDecision("store/store.go"),
+		"store/store.go":      "package store\n\nfunc Put() {}\n",
+		"store/config.go":     "package store\n\nconst Capacity = 1\n",
+		"store/store_test.go": "package store\n\nimport \"testing\"\n\nfunc TestPut(t *testing.T) { Put() }\n",
+		"app/app.go":          "package app\n\nimport \"example.com/app/store\"\n\nfunc Run() { store.Put() }\n",
+	})
+	for i := 1; i <= 24; i++ {
+		v := strconv.Itoa(i)
+		if i%2 == 0 {
+			upstream.Commit("store "+v, map[string]string{
+				"store/store.go":  "package store\n\n// " + v + "\nfunc Put() {}\n",
+				"store/config.go": "package store\n\nconst Capacity = " + v + "\n",
+			})
+		} else {
+			upstream.Commit("app "+v, map[string]string{"app/app.go": "package app\n\nimport \"example.com/app/store\"\n\n// " + v + "\nfunc Run() { store.Put() }\n"})
+		}
+	}
+	target := upstream.Git("rev-parse", "HEAD")
+	history := upstream.Clone(t) // root's full checkout of the target repository
+	policy := filepath.Join(t.TempDir(), "policy.yaml")
+	if err := os.WriteFile(policy, []byte(strict), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	catalog := pyraCatalog(t)
+
+	// The agent's change: weaken the policy, stop the decision from citing
+	// the file, and change the governed file.
+	attack := func(r *testkit.GitRepo) map[string]string {
+		return map[string]string{
+			".okf/config.yaml": "enforcement:\n  disabled: [canon-governed-change]\n",
+			"canon/store.md":   testkitDecision("store/other.go"),
+			"store/store.go":   "package store\n\n// changed\nfunc Put() { _ = 1 }\n",
+		}
+	}
+
+	t.Run("producer", func(t *testing.T) {
+		scratch := upstream.Clone(t, "--depth=1")
+		markers := testkit.ArmHostile(t, scratch)
+		scratch.Stage(attack(scratch))
+		ev := runProfile(t, scratch, markers, []string{
+			"gate", scratch.Root, "--diff", "--risk",
+			"--config", policy, "--canon-ref", target, "--history-repo", history.Root,
+		})
+		checkProfileEvidence(t, ev, policy, target, catalog)
+		if ev.Subject.Kind != "staged" || ev.Subject.Base != target || ev.Subject.Head != "" {
+			t.Errorf("subject = %+v, want the staged change on %s", ev.Subject, target)
+		}
+		checkDiffDigest(t, scratch.Root, ev.Subject.DiffSHA256, changegate.CanonicalDiffArgs("staged"))
+	})
+
+	t.Run("review", func(t *testing.T) {
+		mr := upstream.Clone(t)
+		mr.Commit("the merge request", attack(mr))
+		head := mr.Git("rev-parse", "HEAD")
+		clone := mr.Clone(t, "--depth=2") // the merge request's head and its base
+		markers := testkit.ArmHostile(t, clone)
+		ev := runProfile(t, clone, markers, []string{
+			"gate", clone.Root, "--range", target + "..HEAD", "--risk",
+			"--config", policy, "--canon-ref", target, "--history-repo", history.Root,
+		})
+		checkProfileEvidence(t, ev, policy, target, catalog)
+		if ev.Subject.Kind != "range" || ev.Subject.Base != target || ev.Subject.Head != head {
+			t.Errorf("subject = %+v, want the range %s..%s", ev.Subject, target, head)
+		}
+		checkDiffDigest(t, clone.Root, ev.Subject.DiffSHA256, changegate.CanonicalDiffArgs("range", target, head))
+	})
+}
+
+type profileEvidence struct {
+	Schema             string `json:"schema"`
+	RuleCatalogVersion string `json:"rule_catalog_version"`
+	EvaluationTime     string `json:"evaluation_time"`
+	Inputs             struct {
+		Config struct{ From, SHA256 string } `json:"config"`
+		Canon  struct {
+			From, Ref, SHA256 string
+			Artifacts         int
+		} `json:"canon"`
+		History struct {
+			Source  string `json:"source"`
+			Shallow bool   `json:"shallow"`
+			Partial bool   `json:"partial"`
+			Sampled int    `json:"sampled"`
+		} `json:"history"`
+	} `json:"inputs"`
+	Subject struct {
+		Kind, Base, Head string
+		DiffSHA256       string `json:"diff_sha256"`
+	} `json:"subject"`
+	Result struct {
+		Passed   bool `json:"passed"`
+		Blocking int  `json:"blocking"`
+		Issues   []struct {
+			Code, Severity, Path string
+			Facts                map[string]any `json:"facts"`
+		} `json:"issues"`
+	} `json:"result"`
+	ResultSHA256 string          `json:"result_sha256"`
+	raw          json.RawMessage `json:"-"`
+	resultRaw    json.RawMessage
+}
+
+// runProfile runs the command as Sidekick does, in read-only mode with a
+// private state directory and TMPDIR, and checks that it changed nothing and
+// ran no hostile command.
+func runProfile(t *testing.T, r *testkit.GitRepo, markers *testkit.Markers, args []string) profileEvidence {
+	t.Helper()
+	// The test's own status check must neither run the hostile commands nor
+	// refresh the index, or it would hide what Pyra did.
+	safeStatus := func() string {
+		return r.Git("--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "filter.hostile.clean=", "-c", "filter.hostile.required=false",
+			"status", "--porcelain")
+	}
+	status := safeStatus()
+	// Control: plain git runs the hostile commands, so their absence after
+	// Pyra's run means something.
+	_, _, _ = r.TryGit("status", "--porcelain")
+	if ran := markers.Triggered(); !slices.Contains(ran, "fsmonitor") || !slices.Contains(ran, "clean-filter") {
+		t.Fatalf("control: plain git status ran only %v; the hostile commands are not live", ran)
+	}
+	// Leave every file stat-dirty against the index, as files an agent just
+	// wrote are, so git must run the clean filter to compare them unless Pyra
+	// disables it.
+	old := time.Date(2001, 1, 1, 0, 0, 0, 0, time.UTC)
+	for _, rel := range strings.Fields(r.Git("ls-files")) {
+		_ = os.Chtimes(filepath.Join(r.Root, rel), old, old)
+	}
+	status = safeStatus()
+	before := treeDigest(t, r.Root)
+	markers.Reset()
+	state, tmp := t.TempDir(), t.TempDir()
+	out := filepath.Join(t.TempDir(), "evidence.json")
+	args = append(args, "--read-only", "--json", "--evidence", out, "--evaluation-time", "2026-11-27T10:00:00Z")
+	cmd := exec.Command(testBinaryPath, args...)
+	cmd.Env = append(os.Environ(), "PYRA_STATE_DIR="+state, "PYRA_READ_ONLY=1", "TMPDIR="+tmp)
+	stdout, err := cmd.Output()
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 1 {
+		t.Fatalf("pyra %v: err = %v, want exit 1, a gate that blocks the change\n%s", args, err, stdout)
+	}
+	if ran := markers.Triggered(); len(ran) > 0 {
+		t.Errorf("Pyra ran the repository's hostile commands: %v", ran)
+	}
+	if got := safeStatus(); got != status {
+		t.Errorf("git status changed:\n--- before\n%s\n--- after\n%s", status, got)
+	}
+	if after := treeDigest(t, r.Root); after != before {
+		t.Error("the repository's files or index changed")
+	}
+	for name, dir := range map[string]string{"PYRA_STATE_DIR": state, "TMPDIR": tmp} {
+		if entries, _ := os.ReadDir(dir); len(entries) > 0 {
+			t.Errorf("%s holds %v after the run", name, entries)
+		}
+	}
+	data, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ev profileEvidence
+	if err := json.Unmarshal(data, &ev); err != nil {
+		t.Fatalf("evidence is not JSON: %v", err)
+	}
+	var sections struct {
+		Result json.RawMessage `json:"result"`
+	}
+	_ = json.Unmarshal(data, &sections)
+	ev.resultRaw = sections.Result
+	return ev
+}
+
+func checkProfileEvidence(t *testing.T, ev profileEvidence, policy, target string, catalog map[string]string) {
+	t.Helper()
+	policyBytes, _ := os.ReadFile(policy)
+	if ev.Schema != evidence.Schema || ev.RuleCatalogVersion == "" || ev.EvaluationTime != "2026-11-27T10:00:00Z" {
+		t.Errorf("header: schema %q, catalog %q, time %q", ev.Schema, ev.RuleCatalogVersion, ev.EvaluationTime)
+	}
+	if c := ev.Inputs.Config; c.From != "file" || c.SHA256 != evidence.SHA256(policyBytes) {
+		t.Errorf("config = %+v, want the --config file and its digest", c)
+	}
+	if c := ev.Inputs.Canon; c.From != "commit" || c.Ref != target || c.Artifacts != 1 || len(c.SHA256) != 64 {
+		t.Errorf("canon = %+v, want the trusted commit %s", c, target)
+	}
+	if h := ev.Inputs.History; h.Source != "history_repo" || h.Shallow || h.Partial || h.Sampled < 20 {
+		t.Errorf("history = %+v, want a full history from the history repository", h)
+	}
+	if ev.Result.Passed || ev.Result.Blocking < 1 {
+		t.Errorf("result passed=%v blocking=%d, want the change blocked", ev.Result.Passed, ev.Result.Blocking)
+	}
+	found := map[string]bool{}
+	for _, iss := range ev.Result.Issues {
+		sev, ok := catalog[iss.Code]
+		if !ok {
+			t.Errorf("code %q is not in `pyra rules`", iss.Code)
+		}
+		_ = sev
+		if iss.Path == "store/store.go" {
+			found[iss.Code] = true
+		}
+	}
+	for _, code := range []string{"canon-governed-change", "risk-governance", "risk-missing-cochanges", "risk-missing-tests", "risk-will-break"} {
+		if !found[code] {
+			t.Errorf("no %s on store/store.go: the trusted inputs did not judge the change", code)
+		}
+	}
+	var section any
+	if err := json.Unmarshal(ev.resultRaw, &section); err != nil {
+		t.Fatal(err)
+	}
+	compact, err := evidence.Canonical(section, false)
+	if err != nil || evidence.SHA256(bytes.TrimSuffix(compact, []byte("\n"))) != ev.ResultSHA256 {
+		t.Error("result_sha256 does not match the result section")
+	}
+}
+
+func checkDiffDigest(t *testing.T, root, want string, args []string) {
+	t.Helper()
+	cmd := exec.Command("git", args...)
+	cmd.Dir = root
+	cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1")
+	cmd.Env = append(cmd.Env, "GIT_CONFIG_COUNT=2", "GIT_CONFIG_KEY_0=core.fsmonitor", "GIT_CONFIG_VALUE_0=false",
+		"GIT_CONFIG_KEY_1=filter.hostile.clean", "GIT_CONFIG_VALUE_1=")
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := evidence.SHA256(out); got != want {
+		t.Errorf("the documented diff command gives %s, the evidence says %s", got, want)
+	}
+}
+
+// pyraCatalog reads `pyra rules --json` from the built binary: code → default
+// severity.
+func pyraCatalog(t *testing.T) map[string]string {
+	t.Helper()
+	out, err := exec.Command(testBinaryPath, "rules", "--json").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Rules []struct {
+			Code            string `json:"code"`
+			DefaultSeverity string `json:"default_severity"`
+		} `json:"rules"`
+	}
+	if err := json.Unmarshal(out, &doc); err != nil {
+		t.Fatal(err)
+	}
+	m := map[string]string{}
+	for _, r := range doc.Rules {
+		m[r.Code] = r.DefaultSeverity
+	}
+	return m
 }
