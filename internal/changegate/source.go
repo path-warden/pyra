@@ -20,6 +20,9 @@ const (
 	SourceSince
 	// SourceExplicit uses a caller-provided file list and never invokes git.
 	SourceExplicit
+	// SourceRange reads the files that differ between two commits, Base and
+	// Head, ignoring the working tree and the index (OKF-GRGF6NN9NVWE REQ-301).
+	SourceRange
 )
 
 // Source describes how to obtain the set of changed files.
@@ -27,6 +30,45 @@ type Source struct {
 	Kind  SourceKind
 	Ref   string   // for SourceSince
 	Files []string // for SourceExplicit
+	Base  string   // for SourceRange
+	Head  string   // for SourceRange
+}
+
+// RangeError reports a SourceRange that names something other than two
+// commits. A caller treats it as "could not evaluate", not as a failed check.
+type RangeError struct {
+	Value  string
+	Reason string
+}
+
+func (e *RangeError) Error() string { return fmt.Sprintf("range %s: %s", e.Value, e.Reason) }
+
+// ParseRange splits BASE..HEAD into its two revisions. It refuses anything
+// else, including the three-dot form, whose meaning differs.
+func ParseRange(arg string) (base, head string, err error) {
+	base, head, ok := strings.Cut(arg, "..")
+	if !ok || base == "" || head == "" || strings.HasPrefix(head, ".") {
+		return "", "", &RangeError{Value: arg, Reason: "must be BASE..HEAD"}
+	}
+	return base, head, nil
+}
+
+// verifyRange checks that base and head are single revisions that name
+// commits in the repository at storeRoot, and returns their full IDs.
+func verifyRange(storeRoot, base, head string) (string, string, error) {
+	value := base + ".." + head
+	ids := make([]string, 2)
+	for i, ref := range []string{base, head} {
+		if err := gitexec.CheckRevision(ref); err != nil {
+			return "", "", &RangeError{Value: value, Reason: err.Error()}
+		}
+		out, err := gitexec.Runner{Dir: storeRoot}.Output("rev-parse", "--verify", "--quiet", ref+"^{commit}")
+		if err != nil {
+			return "", "", &RangeError{Value: value, Reason: fmt.Sprintf("%q does not name a commit in this repository", ref)}
+		}
+		ids[i] = strings.TrimSpace(string(out))
+	}
+	return ids[0], ids[1], nil
 }
 
 // ErrNoChangeSource is returned when a git-backed source is requested but the
@@ -54,6 +96,15 @@ func ChangedFiles(storeRoot string, src Source) ([]string, error) {
 			return nil, fmt.Errorf("--since requires a git ref")
 		}
 		return gitDiff(storeRoot, []string{"diff", "--name-only", src.Ref})
+	case SourceRange:
+		if _, err := gitTopLevel(storeRoot); err != nil {
+			return nil, ErrNoChangeSource
+		}
+		base, head, err := verifyRange(storeRoot, src.Base, src.Head)
+		if err != nil {
+			return nil, err
+		}
+		return gitDiff(storeRoot, []string{"diff", "--name-only", base, head})
 	default:
 		return nil, ErrNoChangeSource
 	}

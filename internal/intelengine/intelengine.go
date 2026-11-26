@@ -14,6 +14,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"sort"
@@ -119,23 +120,9 @@ func toChange(sel intelligence.ChangeSelector) (changerisk.Change, error) {
 // than one revision. Selectors reach `git` argument lists from MCP and HTTP
 // callers, so a value such as "--output=<file>" must never pass through.
 func validateRef(field, ref string) error {
-	reject := func(reason string) error {
-		return intelligence.NewError("invalid_request", intelligence.OpQuery, intelligence.ErrInvalidRequest, "change selector %s %s", field, reason)
-	}
-	switch {
-	case ref == "":
-		return reject("is required")
-	case strings.HasPrefix(ref, "-"):
-		return reject("must not start with '-'")
-	case strings.Contains(ref, ".."):
-		return reject("must be a single revision (use base and head for a range)")
-	case len(ref) > 256:
-		return reject("is too long")
-	}
-	for _, r := range ref {
-		if r <= ' ' || r == 0x7f {
-			return reject("must not contain whitespace or control characters")
-		}
+	var re *gitexec.RevisionError
+	if err := gitexec.CheckRevision(ref); errors.As(err, &re) {
+		return intelligence.NewError("invalid_request", intelligence.OpQuery, intelligence.ErrInvalidRequest, "change selector %s %s", field, re.Reason)
 	}
 	return nil
 }

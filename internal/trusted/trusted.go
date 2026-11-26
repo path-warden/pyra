@@ -21,7 +21,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"unicode"
 
 	"github.com/chasedputnam/pyra/internal/canon/model"
 	"github.com/chasedputnam/pyra/internal/config"
@@ -305,11 +304,11 @@ func writeBlobs(git gitexec.Runner, dir string, files []treeEntry) error {
 	return cmd.Wait()
 }
 
-// checkRef refuses a revision that git could read as an option or that holds
-// whitespace or control characters, before it reaches git.
+// checkRef refuses a revision that git could read as an option, or as more
+// than one revision, before it reaches git.
 func checkRef(ref string) error {
-	if ref == "" || strings.HasPrefix(ref, "-") || strings.IndexFunc(ref, func(c rune) bool { return unicode.IsSpace(c) || unicode.IsControl(c) }) >= 0 {
-		return fmt.Errorf("--canon-ref %q is not a valid revision", ref)
+	if err := gitexec.CheckRevision(ref); err != nil {
+		return fmt.Errorf("--canon-ref %q is not a valid revision: %w", ref, err)
 	}
 	return nil
 }
