@@ -112,12 +112,13 @@ func TestOutputReturnsErrorWithStderrAndHint(t *testing.T) {
 // TestImportsOnlyTheStandardLibrary keeps the package usable from the Canon
 // authority path (REQ-1603).
 func TestImportsOnlyTheStandardLibrary(t *testing.T) {
-	out, err := exec.Command("go", "list", "-deps", "github.com/chasedputnam/pyra/internal/gitexec").Output()
+	out, err := exec.Command("go", "list", "-deps", "-f", "{{if not .Standard}}{{.ImportPath}}{{end}}",
+		"github.com/chasedputnam/pyra/internal/gitexec").Output()
 	if err != nil {
 		t.Skipf("go list unavailable: %v", err)
 	}
 	for _, dep := range strings.Fields(string(out)) {
-		if strings.Contains(dep, ".") && dep != "github.com/chasedputnam/pyra/internal/gitexec" {
+		if dep != "github.com/chasedputnam/pyra/internal/gitexec" {
 			t.Errorf("gitexec must import only the standard library, found %s", dep)
 		}
 	}

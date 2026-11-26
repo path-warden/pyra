@@ -22,6 +22,7 @@ import (
 	"github.com/chasedputnam/pyra/internal/codehealth"
 	"github.com/chasedputnam/pyra/internal/config"
 	"github.com/chasedputnam/pyra/internal/safepath"
+	"github.com/chasedputnam/pyra/internal/statepath"
 )
 
 // Status is a recorded disposition.
@@ -76,7 +77,7 @@ type Store struct {
 func Open(root string, cfg config.Config) *Store { return &Store{root: root, cfg: cfg} }
 
 // Path is the triage file location.
-func (s *Store) Path() string { return filepath.Join(s.root, ".pyra", "intelligence", "triage.json") }
+func (s *Store) Path() string { return statepath.Intelligence(s.root, "triage.json") }
 
 // Load reads the entries. A missing file is empty; an unreadable or corrupt
 // file returns ErrCorrupt and is never modified.
@@ -123,7 +124,7 @@ func (s *Store) Set(fp string, e Entry) error {
 	if err != nil {
 		return err
 	}
-	return safepath.AtomicWrite(s.root, s.Path(), append(data, '\n'), 0o600, 0o700)
+	return safepath.AtomicWrite(statepath.Confine(s.root), s.Path(), append(data, '\n'), 0o600, 0o700)
 }
 
 func (s *Store) checkNotCanon() error {

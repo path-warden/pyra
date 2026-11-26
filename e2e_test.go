@@ -1,12 +1,17 @@
 package main
 
 import (
+	"crypto/sha256"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/pelletier/go-toml/v2"
 
@@ -862,4 +867,169 @@ func TestPreCommitReadsHookIndex(t *testing.T) {
 
 func testkitDecision(governed string) string {
 	return "---\nschema_version: 1\nid: OKF-0000000E2E01\ntype: decision\n---\n\n# Store Decision\n\n## Status\n\nAccepted\n\n## Context\n\nThe file " + governed + " must keep every value in memory.\n\n## Decision\n\nWe SHALL keep every value in memory.\n\n## Consequences\n\nReads stay fast.\n"
+}
+
+// TestReadOnlyLeavesTreeUnchanged runs the commands a pipeline runs on an
+// untrusted change, `gate --risk`, `risk`, and an MCP session, in read-only mode
+// with PYRA_STATE_DIR set, and proves that the repository's files, its index,
+// and the state directory are untouched (OKF-GRGF6NN9NVWE REQ-701 to REQ-705).
+func TestReadOnlyLeavesTreeUnchanged(t *testing.T) {
+	testkit.HermeticGit(t)
+	root := testkit.CompatGoRepo(t)
+	state := t.TempDir()
+	before := treeDigest(t, root)
+
+	for _, mode := range []struct {
+		name string
+		flag []string
+		env  string
+	}{
+		{"flag", []string{"--read-only"}, ""},
+		{"environment", nil, "PYRA_READ_ONLY=1"},
+	} {
+		t.Run(mode.name, func(t *testing.T) {
+			env := append(os.Environ(), "PYRA_STATE_DIR="+state)
+			if mode.env != "" {
+				env = append(env, mode.env)
+			}
+			for _, args := range [][]string{
+				{"gate", root, "--diff", "--risk", "--json"},
+				{"risk", "--store", root, "--json"},
+			} {
+				cmd := exec.Command(testBinaryPath, append(args, mode.flag...)...)
+				cmd.Env = env
+				if out, err := cmd.CombinedOutput(); err != nil {
+					t.Fatalf("pyra %v: %v\n%s", args, err, out)
+				}
+			}
+			mcpOneCall(t, env, append([]string{"serve", root}, mode.flag...), "find_decisions", map[string]any{"query": "store"})
+
+			if after := treeDigest(t, root); after != before {
+				t.Fatalf("the repository changed in read-only mode:\n--- before\n%s\n--- after\n%s", before, after)
+			}
+			if _, err := os.Stat(filepath.Join(root, ".pyra")); err == nil {
+				t.Fatal("read-only mode created .pyra in the repository")
+			}
+			if entries, _ := os.ReadDir(state); len(entries) > 0 {
+				t.Fatalf("read-only mode wrote to PYRA_STATE_DIR: %v", entries)
+			}
+		})
+	}
+
+	// A command that must write state refuses with exit status 2 and names
+	// the write (REQ-703).
+	cmd := exec.Command(testBinaryPath, "intel", "init", "--root", root, "--read-only")
+	cmd.Env = append(os.Environ(), "PYRA_STATE_DIR="+state)
+	out, err := cmd.CombinedOutput()
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 2 || !strings.Contains(string(out), "read-only mode: refusing to") {
+		t.Fatalf("intel init --read-only: err = %v, want exit status 2 naming the refused write\n%s", err, out)
+	}
+	if entries, _ := os.ReadDir(state); len(entries) > 0 {
+		t.Fatalf("a refused command wrote to PYRA_STATE_DIR: %v", entries)
+	}
+
+	// Without read-only mode, state lands under PYRA_STATE_DIR, never in the
+	// repository (REQ-701).
+	cmd = exec.Command(testBinaryPath, "intel", "init", "--root", root)
+	cmd.Env = append(os.Environ(), "PYRA_STATE_DIR="+state)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("intel init: %v\n%s", err, out)
+	}
+	if _, err := os.Stat(filepath.Join(root, ".pyra")); err == nil {
+		t.Fatal("PYRA_STATE_DIR is set, but state was written to the repository's .pyra")
+	}
+	entries, _ := os.ReadDir(state)
+	if len(entries) != 1 || len(entries[0].Name()) != 16 {
+		t.Fatalf("state directory holds %v, want one 16-character repository key", entries)
+	}
+	if _, err := os.Stat(filepath.Join(state, entries[0].Name(), "intelligence", "manifest.json")); err != nil {
+		t.Fatalf("no intelligence snapshot under PYRA_STATE_DIR: %v", err)
+	}
+	if after := treeDigest(t, root); after != before {
+		t.Fatal("intel init with PYRA_STATE_DIR changed the repository")
+	}
+}
+
+// treeDigest lists every file under root with its SHA-256, .git/index
+// included and the rest of .git excluded, one per line.
+func treeDigest(t *testing.T, root string) string {
+	t.Helper()
+	var b strings.Builder
+	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(root, path)
+		if d.IsDir() {
+			if rel == ".git" {
+				data, err := os.ReadFile(filepath.Join(path, "index"))
+				if err != nil {
+					return err
+				}
+				fmt.Fprintf(&b, "%x  .git/index\n", sha256.Sum256(data))
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(&b, "%x  %s\n", sha256.Sum256(data), filepath.ToSlash(rel))
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b.String()
+}
+
+// mcpOneCall starts an MCP stdio server, initializes it, calls one tool, and
+// checks that the server answered and then exited cleanly when its input
+// closed.
+func mcpOneCall(t *testing.T, env, args []string, tool string, arguments map[string]any) {
+	t.Helper()
+	cmd := exec.Command(testBinaryPath, args...)
+	cmd.Env = env
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr strings.Builder
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	call, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+		"params": map[string]any{"name": tool, "arguments": arguments}})
+	for _, msg := range []string{
+		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"e2e","version":"0"}}}`,
+		`{"jsonrpc":"2.0","method":"notifications/initialized"}`,
+		string(call),
+	} {
+		if _, err := io.WriteString(stdin, msg+"\n"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Give the server time to answer the call before closing its input.
+	deadline := time.Now().Add(20 * time.Second)
+	for !strings.Contains(stdout.String(), `"id":2`) && time.Now().Before(deadline) {
+		time.Sleep(50 * time.Millisecond)
+	}
+	_ = stdin.Close()
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("pyra %v exited with %v\nstderr:\n%s", args, err, stderr.String())
+		}
+	case <-time.After(20 * time.Second):
+		_ = cmd.Process.Kill()
+		t.Fatalf("pyra %v did not exit after its input closed", args)
+	}
+	if !strings.Contains(stdout.String(), `"id":2`) || strings.Contains(stdout.String(), `"isError":true`) {
+		t.Fatalf("no successful answer to %s:\n%s\nstderr:\n%s", tool, stdout.String(), stderr.String())
+	}
 }

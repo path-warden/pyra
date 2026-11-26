@@ -15,6 +15,7 @@ import (
 	"github.com/chasedputnam/pyra/internal/differ"
 	"github.com/chasedputnam/pyra/internal/importer"
 	"github.com/chasedputnam/pyra/internal/normalize"
+	"github.com/chasedputnam/pyra/internal/statepath"
 	"github.com/chasedputnam/pyra/internal/summarize"
 	"github.com/chasedputnam/pyra/internal/types"
 	"github.com/chasedputnam/pyra/internal/util"
@@ -310,11 +311,11 @@ func fetchFromURL(ctx context.Context, url string, opts UpdateOptions) ([]types.
 	}
 
 	// Create a temporary directory for crawl output
-	tmpDir, err := os.MkdirTemp("", "okf-update-*")
+	tmpDir, err := statepath.MkdirTemp("", "okf-update-*")
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = os.RemoveAll(tmpDir) }()
+	defer func() { _ = statepath.RemoveAll(tmpDir) }()
 
 	result, err := crawler.Crawl(ctx, crawler.CrawlOptions{
 		SeedURL:       url,
@@ -346,11 +347,11 @@ func fetchFromPath(path string, opts UpdateOptions) ([]types.NormalizedDocument,
 	}
 
 	// Create temporary output for import
-	tmpDir, err := os.MkdirTemp("", "okf-update-*")
+	tmpDir, err := statepath.MkdirTemp("", "okf-update-*")
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = os.RemoveAll(tmpDir) }()
+	defer func() { _ = statepath.RemoveAll(tmpDir) }()
 
 	result, err := importer.Import(importer.ImportOptions{
 		InputPath: path,
@@ -398,12 +399,12 @@ func applyAdd(bundlePath string, change differ.FileChange, newDocs []types.Norma
 	}
 
 	outPath := filepath.Join(bundlePath, change.Path)
-	if err := os.MkdirAll(filepath.Dir(outPath), 0755); err != nil {
+	if err := statepath.MkdirAll(filepath.Dir(outPath), 0755); err != nil {
 		return err
 	}
 
 	content := generateContent(*doc, opts, stats)
-	return os.WriteFile(outPath, []byte(content), 0644)
+	return statepath.WriteFile(outPath, []byte(content), 0644)
 }
 
 // applyModify modifies an existing file in the bundle.
@@ -415,13 +416,13 @@ func applyModify(bundlePath string, change differ.FileChange, newDocs []types.No
 
 	outPath := filepath.Join(bundlePath, change.Path)
 	content := generateContent(*doc, opts, stats)
-	return os.WriteFile(outPath, []byte(content), 0644)
+	return statepath.WriteFile(outPath, []byte(content), 0644)
 }
 
 // applyDelete deletes a file from the bundle and cleans up empty parent directories.
 func applyDelete(bundlePath string, change differ.FileChange) error {
 	outPath := filepath.Join(bundlePath, change.Path)
-	if err := os.Remove(outPath); err != nil {
+	if err := statepath.Remove(outPath); err != nil {
 		return err
 	}
 
@@ -432,7 +433,7 @@ func applyDelete(bundlePath string, change differ.FileChange) error {
 		if err != nil || len(entries) > 0 {
 			break
 		}
-		if err := os.Remove(dir); err != nil {
+		if err := statepath.Remove(dir); err != nil {
 			break
 		}
 		dir = filepath.Dir(dir)
@@ -619,7 +620,7 @@ func regenerateBacklinksAndIndex(bundlePath string) error {
 		if needsUpdate {
 			newContent := updateFrontmatterBacklinks(c.content, docBacklinks, timestamp)
 			outPath := filepath.Join(bundlePath, c.path)
-			if err := os.WriteFile(outPath, []byte(newContent), 0644); err != nil {
+			if err := statepath.WriteFile(outPath, []byte(newContent), 0644); err != nil {
 				return fmt.Errorf("writing %s: %w", c.path, err)
 			}
 		}
@@ -970,7 +971,7 @@ func regenerateIndexFiles(bundlePath string, conceptsByDir map[string][]indexEnt
 		}
 
 		indexPath := filepath.Join(bundlePath, dir, "index.md")
-		if err := os.WriteFile(indexPath, []byte(content.String()), 0644); err != nil {
+		if err := statepath.WriteFile(indexPath, []byte(content.String()), 0644); err != nil {
 			return fmt.Errorf("writing index %s: %w", indexPath, err)
 		}
 	}

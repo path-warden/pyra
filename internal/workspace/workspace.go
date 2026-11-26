@@ -16,6 +16,7 @@ import (
 
 	"github.com/chasedputnam/pyra/internal/intelligence"
 	"github.com/chasedputnam/pyra/internal/safepath"
+	"github.com/chasedputnam/pyra/internal/statepath"
 )
 
 var (
@@ -93,15 +94,19 @@ func (m Manifest) Save(path string) error {
 		return err
 	}
 	a = resolveExistingPrefix(a)
-	rel, err := filepath.Rel(m.Root, a)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+	// The manifest is state: it may live under PYRA_STATE_DIR, outside the
+	// workspace root (REQ-701), and is then confined to the state directory.
+	confine := m.Root
+	if dir := resolveExistingPrefix(statepath.Dir(m.Root)); isWithin(dir, a) {
+		confine = statepath.Confine(m.Root)
+	} else if !isWithin(m.Root, a) {
 		return ErrPathEscape
 	}
 	b, err := json.MarshalIndent(m, "", "  ")
 	if err != nil {
 		return err
 	}
-	return safepath.AtomicWrite(m.Root, a, b, 0600, 0700)
+	return safepath.AtomicWrite(confine, a, b, 0600, 0700)
 }
 func (m Manifest) Validate() error {
 	root, err := canonicalRoot(m.Root)
@@ -324,7 +329,7 @@ func (m *Manifest) Add(name, path string) error {
 			return ErrDuplicateIdentity
 		}
 	}
-	m.Repositories = append(m.Repositories, RepositoryConfig{Identity: RepositoryIdentity{ID: id, Name: name, CanonicalPath: p}, Path: p, SnapshotRoot: filepath.Join(m.Root, ".pyra", "workspace", "snapshots", id), AuthorityRoot: filepath.Join(m.Root, ".pyra", "workspace", "authority", id)})
+	m.Repositories = append(m.Repositories, RepositoryConfig{Identity: RepositoryIdentity{ID: id, Name: name, CanonicalPath: p}, Path: p, SnapshotRoot: filepath.Join(statepath.Dir(m.Root), "workspace", "snapshots", id), AuthorityRoot: filepath.Join(statepath.Dir(m.Root), "workspace", "authority", id)})
 	sort.Slice(m.Repositories, func(i, j int) bool { return m.Repositories[i].Identity.Name < m.Repositories[j].Identity.Name })
 	return nil
 }
@@ -535,4 +540,10 @@ func findCycles(g map[string][]string) [][]string {
 	}
 	sort.Slice(out, func(i, j int) bool { return strings.Join(out[i], "\x00") < strings.Join(out[j], "\x00") })
 	return out
+}
+
+// isWithin reports whether child is parent or lies under it.
+func isWithin(parent, child string) bool {
+	rel, err := filepath.Rel(parent, child)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }

@@ -13,6 +13,7 @@ import (
 
 	"github.com/chasedputnam/pyra/internal/contracts"
 	"github.com/chasedputnam/pyra/internal/intelligence"
+	"github.com/chasedputnam/pyra/internal/statepath"
 )
 
 // This file routes the workspace-capable MCP tools (OKF-9S2QKMXCJ897
@@ -24,7 +25,7 @@ type Opener func(root string) (intelligence.Repository, error)
 
 // ManifestPath is the workspace manifest of root.
 func ManifestPath(root string) string {
-	return filepath.Join(root, ".pyra", "intelligence", "workspace.json")
+	return statepath.Intelligence(root, "workspace.json")
 }
 
 // RepoAll selects every member.

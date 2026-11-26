@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/chasedputnam/pyra/internal/statepath"
 )
 
 type Config struct {
@@ -46,17 +48,17 @@ func Run(ctx context.Context, command string, args []string, cfg Config) Result 
 		runctx, cancel = context.WithTimeout(ctx, cfg.Timeout)
 		defer cancel()
 	}
-	dir, err := os.MkdirTemp(cfg.TempDir, "pyra-distill-")
+	dir, err := statepath.MkdirTemp(cfg.TempDir, "pyra-distill-")
 	if err != nil {
 		return Result{Err: err, ExitCode: -1}
 	}
 	outPath := filepath.Join(dir, "stdout")
 	errPath := filepath.Join(dir, "stderr")
-	outFile, err := os.OpenFile(outPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0600)
+	outFile, err := statepath.OpenFile(outPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0600)
 	if err != nil {
 		return Result{Err: err, ExitCode: -1}
 	}
-	errFile, e := os.OpenFile(errPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0600)
+	errFile, e := statepath.OpenFile(errPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0600)
 	if e != nil {
 		_ = outFile.Close()
 		return Result{Err: e, ExitCode: -1}

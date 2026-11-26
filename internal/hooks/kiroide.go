@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/chasedputnam/pyra/internal/statepath"
 )
 
 // kiroIDEInstaller manages the Kiro IDE Agent Hook as a standalone JSON file at
@@ -71,7 +73,7 @@ func (k kiroIDEInstaller) Uninstall(ctx Context) (Result, error) {
 	if _, ok := readFileOK(path); !ok {
 		return Result{Target: TargetKiroIDE, Action: ActionUnchanged}, nil
 	}
-	if err := os.Remove(path); err != nil {
+	if err := statepath.Remove(path); err != nil {
 		return Result{}, err
 	}
 	return Result{Target: TargetKiroIDE, Action: ActionRemoved, Paths: []string{path}}, nil

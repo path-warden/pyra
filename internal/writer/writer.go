@@ -13,6 +13,7 @@ import (
 
 	"github.com/chasedputnam/pyra/internal/changelog"
 	"github.com/chasedputnam/pyra/internal/normalize"
+	"github.com/chasedputnam/pyra/internal/statepath"
 	"github.com/chasedputnam/pyra/internal/summarize"
 	"github.com/chasedputnam/pyra/internal/tokens"
 	"github.com/chasedputnam/pyra/internal/types"
@@ -401,12 +402,12 @@ func WriteOKFBundleWithStats(docs []types.NormalizedDocument, opts WriteOptions)
 
 		// Write file
 		outPath := filepath.Join(opts.OutDir, doc.OutputPath)
-		if err := os.MkdirAll(filepath.Dir(outPath), 0755); err != nil {
+		if err := statepath.MkdirAll(filepath.Dir(outPath), 0755); err != nil {
 			return nil, fmt.Errorf("failed to create directory: %w", err)
 		}
 
 		content := fm + markdown
-		if err := os.WriteFile(outPath, []byte(content), 0644); err != nil {
+		if err := statepath.WriteFile(outPath, []byte(content), 0644); err != nil {
 			return nil, fmt.Errorf("failed to write file: %w", err)
 		}
 
@@ -597,7 +598,7 @@ func writeIndexFiles(opts WriteOptions, conceptsByDir map[string][]writtenConcep
 		}
 
 		indexPath := filepath.Join(opts.OutDir, dir, "index.md")
-		if err := os.WriteFile(indexPath, []byte(content.String()), 0644); err != nil {
+		if err := statepath.WriteFile(indexPath, []byte(content.String()), 0644); err != nil {
 			return fmt.Errorf("failed to write index: %w", err)
 		}
 	}
@@ -638,7 +639,7 @@ func ensureCleanOutDir(opts WriteOptions) error {
 	entries, err := os.ReadDir(opts.OutDir)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return os.MkdirAll(opts.OutDir, 0755)
+			return statepath.MkdirAll(opts.OutDir, 0755)
 		}
 		return err
 	}
@@ -647,12 +648,12 @@ func ensureCleanOutDir(opts WriteOptions) error {
 		if !opts.Force {
 			return fmt.Errorf("output directory is not empty: %s. Use --force to overwrite", opts.OutDir)
 		}
-		if err := os.RemoveAll(opts.OutDir); err != nil {
+		if err := statepath.RemoveAll(opts.OutDir); err != nil {
 			return fmt.Errorf("failed to remove existing directory: %w", err)
 		}
 	}
 
-	return os.MkdirAll(opts.OutDir, 0755)
+	return statepath.MkdirAll(opts.OutDir, 0755)
 }
 
 // assertSafeForceOutDir checks that --force won't delete dangerous paths.

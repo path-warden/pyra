@@ -15,6 +15,7 @@ import (
 	"github.com/chasedputnam/pyra/internal/gitexec"
 	"github.com/chasedputnam/pyra/internal/intelligence"
 	"github.com/chasedputnam/pyra/internal/safepath"
+	"github.com/chasedputnam/pyra/internal/statepath"
 )
 
 // This file builds the workspace's cross-repository edges from contracts and
@@ -64,7 +65,7 @@ type BuildResult struct {
 
 // DataDir is the directory holding the workspace's derived edge data.
 func DataDir(root string) string {
-	return filepath.Join(root, ".pyra", "intelligence", "workspace")
+	return statepath.Intelligence(root, "workspace")
 }
 
 // BuildEdges extracts contracts and package manifests from every member with
@@ -253,7 +254,7 @@ func SaveEdges(root string, r BuildResult) error {
 		if err != nil {
 			return err
 		}
-		if err := safepath.AtomicWrite(root, filepath.Join(dir, name), append(b, '\n'), 0600, 0700); err != nil {
+		if err := safepath.AtomicWrite(statepath.Confine(root), filepath.Join(dir, name), append(b, '\n'), 0600, 0700); err != nil {
 			return err
 		}
 	}

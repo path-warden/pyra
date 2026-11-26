@@ -12,6 +12,7 @@ import (
 	"fmt"
 
 	"github.com/chasedputnam/pyra/internal/codeintel"
+	"github.com/chasedputnam/pyra/internal/statepath"
 )
 
 // Operation is the tagged operation requested from a Repository.
@@ -254,6 +255,10 @@ func (e *Error) Error() string {
 		return ""
 	}
 	if e.Message != "" {
+		if errors.Is(e.Cause, statepath.ErrReadOnly) {
+			// Name the refused write (OKF-GRGF6NN9NVWE REQ-703).
+			return e.Message + ": " + e.Cause.Error()
+		}
 		return e.Message
 	}
 	return e.Code

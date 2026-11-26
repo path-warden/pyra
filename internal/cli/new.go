@@ -13,6 +13,7 @@ import (
 	"github.com/chasedputnam/pyra/internal/canon/frontmatter"
 	"github.com/chasedputnam/pyra/internal/canon/identity"
 	"github.com/chasedputnam/pyra/internal/config"
+	"github.com/chasedputnam/pyra/internal/statepath"
 )
 
 var newCmd = &cobra.Command{
@@ -61,11 +62,11 @@ func runNew(cmd *cobra.Command, args []string) error {
 
 	content := scaffold(id, typ, title, spec)
 	if dir := filepath.Dir(path); dir != "" && dir != "." {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
+		if err := statepath.MkdirAll(dir, 0o755); err != nil {
 			return err
 		}
 	}
-	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+	if err := statepath.WriteFile(path, []byte(content), 0o644); err != nil {
 		return err
 	}
 

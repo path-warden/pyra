@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/chasedputnam/pyra/internal/statepath"
 )
 
 const ChangelogFile = "changelog.txt"
@@ -163,7 +165,7 @@ func WriteChangelog(bundlePath string, cl *Changelog) error {
 	}
 
 	content := strings.Join(lines, "\n") + "\n"
-	return os.WriteFile(changelogPath, []byte(content), 0644)
+	return statepath.WriteFile(changelogPath, []byte(content), 0644)
 }
 
 // CreateChangelog creates a new changelog with an initial entry.

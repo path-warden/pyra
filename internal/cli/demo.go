@@ -10,6 +10,7 @@ import (
 
 	"github.com/chasedputnam/pyra/internal/embed"
 	"github.com/chasedputnam/pyra/internal/mcp"
+	"github.com/chasedputnam/pyra/internal/statepath"
 	"github.com/chasedputnam/pyra/internal/validate"
 )
 
@@ -41,7 +42,7 @@ func runDemo(cmd *cobra.Command, args []string) error {
 			return err
 		}
 		bundleDir = tmpDir
-		cleanup = func() { _ = os.RemoveAll(tmpDir) }
+		cleanup = func() { _ = statepath.RemoveAll(tmpDir) }
 	} else {
 		// Fall back to filesystem locations
 		demoPaths := []string{

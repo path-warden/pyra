@@ -10,6 +10,8 @@ import (
 	"os"
 	"sync"
 	"time"
+
+	"github.com/chasedputnam/pyra/internal/statepath"
 )
 
 type TokenStore struct {
@@ -59,7 +61,7 @@ func (s *TokenStore) Validate(token string, at ...time.Time) bool {
 func (s *TokenStore) Revoke() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	err := os.Remove(s.path)
+	err := statepath.Remove(s.path)
 	if os.IsNotExist(err) {
 		return nil
 	}

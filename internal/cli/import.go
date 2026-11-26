@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/chasedputnam/pyra/internal/importer"
+	"github.com/chasedputnam/pyra/internal/statepath"
 	"github.com/chasedputnam/pyra/internal/types"
 )
 
@@ -41,6 +42,9 @@ func init() {
 func runImport(cmd *cobra.Command, args []string) error {
 	inputPath := args[0]
 	outDir, _ := cmd.Flags().GetString("out")
+	if outDir != "" {
+		statepath.AllowOutput(outDir) // a named output may be written in read-only mode (REQ-702)
+	}
 	sourceName, _ := cmd.Flags().GetString("source-name")
 	include, _ := cmd.Flags().GetStringSlice("include")
 	exclude, _ := cmd.Flags().GetStringSlice("exclude")

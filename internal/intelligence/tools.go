@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/chasedputnam/pyra/internal/gitexec"
+	"github.com/chasedputnam/pyra/internal/statepath"
 )
 
 // Tool parameter types.
@@ -425,7 +426,7 @@ func CallTool(ctx context.Context, repo Repository, root string, spec ToolSpec, 
 		meta.Stale = st.Freshness == FreshnessStale
 	}
 	meta.LiveHead = liveHead(root)
-	if fi, err := os.Stat(filepath.Join(root, ".pyra", "intelligence", "manifest.json")); err == nil {
+	if fi, err := os.Stat(statepath.Intelligence(root, "manifest.json")); err == nil {
 		if age := int64(time.Since(fi.ModTime()).Seconds()); age > 0 {
 			meta.IndexAgeSeconds = age
 		}

@@ -21,6 +21,7 @@ import (
 	"github.com/chasedputnam/pyra/internal/gitexec"
 	"github.com/chasedputnam/pyra/internal/gitint"
 	"github.com/chasedputnam/pyra/internal/refactor"
+	"github.com/chasedputnam/pyra/internal/statepath"
 	"github.com/chasedputnam/pyra/internal/store"
 	"github.com/chasedputnam/pyra/internal/triage"
 )
@@ -147,7 +148,8 @@ func StateKey(root string) string {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	var outs [][]byte
-	for _, args := range [][]string{{"rev-parse", "HEAD", "--show-toplevel"}, {"status", "--porcelain", "-z", "--untracked-files=all", "--", ".", ":(exclude).pyra"}} {
+	status := append([]string{"status", "--porcelain", "-z", "--untracked-files=all", "--", "."}, statepath.Excludes(root)...)
+	for _, args := range [][]string{{"rev-parse", "HEAD", "--show-toplevel"}, status} {
 		out, err := gitexec.Runner{Dir: root}.OutputContext(ctx, args...)
 		if err != nil {
 			// Outside git every call is a fresh state.
@@ -175,7 +177,7 @@ func StateKey(root string) string {
 			i++
 		}
 	}
-	if fi, err := os.Stat(filepath.Join(root, ".pyra", "intelligence", "triage.json")); err == nil {
+	if fi, err := os.Stat(statepath.Intelligence(root, "triage.json")); err == nil {
 		fmt.Fprintf(h, "%d:%d", fi.Size(), fi.ModTime().UnixNano())
 	}
 	return hex.EncodeToString(h.Sum(nil))

@@ -19,6 +19,7 @@ import (
 	"github.com/chasedputnam/pyra/internal/gitint"
 	"github.com/chasedputnam/pyra/internal/indexing"
 	"github.com/chasedputnam/pyra/internal/patchcheck"
+	"github.com/chasedputnam/pyra/internal/statepath"
 )
 
 const intelligenceToolVersion = "pyra-intelligence/1"
@@ -288,7 +289,7 @@ func (r *RepositoryBackend) Query(ctx context.Context, req QueryRequest) (QueryR
 				} `json:"identity"`
 			} `json:"repositories"`
 		}
-		path := filepath.Join(r.root, ".pyra", "intelligence", "workspace.json")
+		path := statepath.Intelligence(r.root, "workspace.json")
 		if data, err := os.ReadFile(path); err == nil && json.Unmarshal(data, &manifest) == nil && len(manifest.Repositories) > 0 {
 			for _, member := range manifest.Repositories {
 				add("repository:"+member.Identity.ID, member.Identity.Name, "workspace repository; independent snapshot freshness", member.Identity.CanonicalPath, "", 1, EvidenceMeasured)
@@ -579,7 +580,7 @@ func gitRevision(root string) string {
 	rev := strings.TrimSpace(string(b))
 	// Pyra's own state directory is excluded: publishing a snapshot must not
 	// make that snapshot look stale.
-	sb, e := git.Output("status", "--porcelain", "--", ".", ":(exclude).pyra")
+	sb, e := git.Output(append([]string{"status", "--porcelain", "--", "."}, statepath.Excludes(root)...)...)
 	if e == nil && len(sb) > 0 {
 		h := sha256.Sum256(sb)
 		rev += "-dirty-" + hex.EncodeToString(h[:])

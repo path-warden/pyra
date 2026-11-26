@@ -3,10 +3,10 @@ package lifecycle
 import (
 	"context"
 	"os"
-	"path/filepath"
 	"time"
 
 	"github.com/chasedputnam/pyra/internal/intelligence"
+	"github.com/chasedputnam/pyra/internal/statepath"
 )
 
 type ServiceStatus struct {
@@ -79,7 +79,7 @@ func (s *Service) Doctor(ctx context.Context, root string) DoctorReport {
 		}
 	}
 	if root != "" {
-		if info, e := os.Stat(filepath.Join(root, ".pyra")); e == nil && info.IsDir() && info.Mode().Perm()&0077 != 0 {
+		if info, e := os.Stat(statepath.Dir(root)); e == nil && info.IsDir() && info.Mode().Perm()&0077 != 0 {
 			add("state_permissions", DiagnosticWarning, "intelligence state directory is accessible by other users")
 		}
 	}

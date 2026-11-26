@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/chasedputnam/pyra/internal/statepath"
 )
 
 // gitInstaller manages repo-local git hooks under <store>/.git/hooks. The
@@ -54,7 +56,7 @@ func (g gitInstaller) Detect(ctx Context) bool {
 
 func (g gitInstaller) Install(ctx Context) (Result, error) {
 	dir := g.hooksDir(ctx)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := statepath.MkdirAll(dir, 0o755); err != nil {
 		return Result{}, err
 	}
 	res := Result{Target: TargetGit, Action: ActionUnchanged}
@@ -72,10 +74,10 @@ func (g gitInstaller) Install(ctx Context) (Result, error) {
 			res.Paths = append(res.Paths, path)
 			continue
 		}
-		if err := os.WriteFile(path, []byte(next), 0o755); err != nil {
+		if err := statepath.WriteFile(path, []byte(next), 0o755); err != nil {
 			return Result{}, err
 		}
-		if err := os.Chmod(path, 0o755); err != nil {
+		if err := statepath.Chmod(path, 0o755); err != nil {
 			return Result{}, err
 		}
 		res.Paths = append(res.Paths, path)
@@ -108,10 +110,10 @@ func (g gitInstaller) Uninstall(ctx Context) (Result, error) {
 		res.Paths = append(res.Paths, path)
 		// If only the shebang we seeded remains, remove the file we created.
 		if strings.TrimSpace(stripped) == "#!/bin/sh" {
-			if err := os.Remove(path); err != nil {
+			if err := statepath.Remove(path); err != nil {
 				return Result{}, err
 			}
-		} else if err := os.WriteFile(path, []byte(stripped), 0o755); err != nil {
+		} else if err := statepath.WriteFile(path, []byte(stripped), 0o755); err != nil {
 			return Result{}, err
 		}
 		res.Action = ActionRemoved

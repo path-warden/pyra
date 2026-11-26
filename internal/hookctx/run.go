@@ -19,6 +19,7 @@ import (
 	"github.com/chasedputnam/pyra/internal/changegate"
 	"github.com/chasedputnam/pyra/internal/config"
 	"github.com/chasedputnam/pyra/internal/gitexec"
+	"github.com/chasedputnam/pyra/internal/statepath"
 	"github.com/chasedputnam/pyra/internal/store"
 )
 
@@ -204,7 +205,7 @@ func acceptedCount(st *store.Store) int {
 // indexFreshness compares the published snapshot revision with the live
 // revision, using the intelligence status definition of fresh (REQ-102).
 func indexFreshness(root, live string) string {
-	data, err := os.ReadFile(filepath.Join(root, ".pyra", "intelligence", "manifest.json"))
+	data, err := os.ReadFile(statepath.Intelligence(root, "manifest.json"))
 	if err != nil {
 		return "absent"
 	}
@@ -253,7 +254,7 @@ func changedFiles(ctx context.Context, root string) ([]string, error) {
 	if err != nil {
 		return nil, changegate.ErrNoChangeSource
 	}
-	out, err := gitRead(ctx, root, "status", "--porcelain", "-z", "--untracked-files=all", "--", ".", ":(exclude).pyra")
+	out, err := gitRead(ctx, root, append([]string{"status", "--porcelain", "-z", "--untracked-files=all", "--", "."}, statepath.Excludes(root)...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -281,7 +282,7 @@ func liveRevision(ctx context.Context, root string) string {
 		return ""
 	}
 	rev := strings.TrimSpace(string(out))
-	sb, err := gitRead(ctx, root, "status", "--porcelain", "--", ".", ":(exclude).pyra")
+	sb, err := gitRead(ctx, root, append([]string{"status", "--porcelain", "--", "."}, statepath.Excludes(root)...)...)
 	if err == nil && len(sb) > 0 {
 		h := sha256.Sum256(sb)
 		rev += "-dirty-" + hex.EncodeToString(h[:])

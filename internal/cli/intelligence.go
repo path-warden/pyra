@@ -22,6 +22,7 @@ import (
 	"github.com/chasedputnam/pyra/internal/lifecycle"
 	"github.com/chasedputnam/pyra/internal/providers"
 	"github.com/chasedputnam/pyra/internal/security"
+	"github.com/chasedputnam/pyra/internal/statepath"
 	"github.com/chasedputnam/pyra/internal/workspace"
 	"github.com/spf13/cobra"
 )
@@ -175,7 +176,7 @@ func agentPlanRun(apply bool, remove bool) func(*cobra.Command, []string) error 
 			}
 			if apply {
 				for _, path := range plan.Files {
-					if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+					if err := statepath.Remove(path); err != nil && !os.IsNotExist(err) {
 						return err
 					}
 				}
@@ -639,7 +640,7 @@ func savedRun(cmd *cobra.Command, args []string) error {
 	return nil
 }
 func workspaceManifestPath(root string) string {
-	return filepath.Join(root, ".pyra", "intelligence", "workspace.json")
+	return statepath.Intelligence(root, "workspace.json")
 }
 func loadWorkspace(cmd *cobra.Command) (workspace.Manifest, string, error) {
 	path := workspaceManifestPath(repoRoot(cmd))
@@ -647,7 +648,7 @@ func loadWorkspace(cmd *cobra.Command) (workspace.Manifest, string, error) {
 	return manifest, path, err
 }
 func saveWorkspace(manifest workspace.Manifest, path string) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+	if err := statepath.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		return err
 	}
 	return manifest.Save(path)
