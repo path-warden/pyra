@@ -12,6 +12,7 @@ import (
 	"sync"
 
 	"github.com/chasedputnam/pyra/internal/safepath"
+	"github.com/chasedputnam/pyra/internal/statepath"
 )
 
 // Store persists generated intelligence separately from the authority store.
@@ -44,7 +45,7 @@ func NewStore(repoRoot string) *Store {
 	if real, err := filepath.EvalSymlinks(repoRoot); err == nil {
 		repoRoot = real
 	}
-	return &Store{base: repoRoot, root: filepath.Join(repoRoot, ".pyra", "intelligence", "knowledge")}
+	return &Store{base: repoRoot, root: statepath.Intelligence(repoRoot, "knowledge")}
 }
 
 // Open is an alias useful to callers that prefer an explicit name.
@@ -66,10 +67,10 @@ func (s *Store) ensure() error {
 	if s == nil || s.root == "" {
 		return errors.New("nil knowledge store")
 	}
-	if err := safepath.EnsureDir(s.base, s.root, 0o700); err != nil {
+	if err := safepath.EnsureDir(statepath.Confine(s.base), s.root, 0o700); err != nil {
 		return err
 	}
-	return os.Chmod(s.root, 0o700)
+	return statepath.Chmod(s.root, 0o700)
 }
 
 func checksumModel(m Model) (string, []byte, error) {
@@ -136,7 +137,7 @@ func (s *Store) saveLocked(m Model) error {
 	if err != nil {
 		return err
 	}
-	return atomicKnowledgeWrite(s.base, filepath.Join(s.root, "model.json"), b)
+	return atomicKnowledgeWrite(statepath.Confine(s.base), filepath.Join(s.root, "model.json"), b)
 }
 
 func atomicKnowledgeWrite(root, path string, b []byte) error {
@@ -144,12 +145,12 @@ func atomicKnowledgeWrite(root, path string, b []byte) error {
 	if err := safepath.Check(root, path); err != nil {
 		return err
 	}
-	f, err := os.CreateTemp(dir, ".knowledge-*")
+	f, err := statepath.CreateTemp(dir, ".knowledge-*")
 	if err != nil {
 		return err
 	}
 	name := f.Name()
-	defer func() { _ = os.Remove(name) }()
+	defer func() { _ = statepath.Remove(name) }()
 	if err = f.Chmod(0o600); err == nil {
 		_, err = f.Write(b)
 	}
@@ -165,7 +166,7 @@ func atomicKnowledgeWrite(root, path string, b []byte) error {
 	if err = safepath.Check(root, path); err != nil {
 		return err
 	}
-	if err = os.Rename(name, path); err != nil {
+	if err = statepath.Rename(name, path); err != nil {
 		return err
 	}
 	d, openErr := os.Open(dir)
@@ -272,7 +273,7 @@ func (s *Store) Remove() error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return os.RemoveAll(s.root)
+	return statepath.RemoveAll(s.root)
 }
 
 // SaveItem durably adds one saved item without changing generated pages.

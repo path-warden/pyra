@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/chasedputnam/pyra/internal/statepath"
 )
 
 var ErrUnsafePath = errors.New("unsafe repository path")
@@ -62,7 +64,7 @@ func EnsureDir(root, dir string, perm os.FileMode) error {
 	if err := Check(root, dir); err != nil {
 		return err
 	}
-	if err := os.MkdirAll(dir, perm); err != nil {
+	if err := statepath.MkdirAll(dir, perm); err != nil {
 		return err
 	}
 	return Check(root, dir)
@@ -77,12 +79,12 @@ func AtomicWrite(root, path string, data []byte, filePerm, dirPerm os.FileMode) 
 	if err := Check(root, path); err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(dir, ".pyra-write-*")
+	tmp, err := statepath.CreateTemp(dir, ".pyra-write-*")
 	if err != nil {
 		return err
 	}
 	tmpPath := tmp.Name()
-	defer func() { _ = os.Remove(tmpPath) }()
+	defer func() { _ = statepath.Remove(tmpPath) }()
 	if err = tmp.Chmod(filePerm); err == nil {
 		_, err = tmp.Write(data)
 	}
@@ -98,5 +100,5 @@ func AtomicWrite(root, path string, data []byte, filePerm, dirPerm os.FileMode) 
 	if err = Check(root, path); err != nil {
 		return err
 	}
-	return os.Rename(tmpPath, path)
+	return statepath.Rename(tmpPath, path)
 }

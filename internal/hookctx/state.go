@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/chasedputnam/pyra/internal/safepath"
+	"github.com/chasedputnam/pyra/internal/statepath"
 )
 
 // stateSchemaVersion versions the session de-duplication state file.
@@ -29,7 +30,7 @@ type sessionState struct {
 
 // StateDir is the Pyra-owned directory holding hook session state.
 func StateDir(root string) string {
-	return filepath.Join(root, ".pyra", "intelligence", "hooks")
+	return statepath.Intelligence(root, "hooks")
 }
 
 var safeKeyRe = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)
@@ -68,7 +69,7 @@ func saveState(root, key string, st sessionState, now time.Time) error {
 		return err
 	}
 	path := stateFile(root, key)
-	if err := safepath.AtomicWrite(root, path, append(data, '\n'), 0o600, 0o700); err != nil {
+	if err := safepath.AtomicWrite(statepath.Confine(root), path, append(data, '\n'), 0o600, 0o700); err != nil {
 		return err
 	}
 	pruneStates(root, path, now)
@@ -93,8 +94,8 @@ func pruneStates(root, keep string, now time.Time) {
 		if err != nil || now.Sub(info.ModTime()) <= statePruneAge {
 			continue
 		}
-		if safepath.Check(root, path) == nil {
-			_ = os.Remove(path)
+		if safepath.Check(statepath.Confine(root), path) == nil {
+			_ = statepath.Remove(path)
 		}
 	}
 }

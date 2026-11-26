@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/chasedputnam/pyra/internal/safepath"
+	"github.com/chasedputnam/pyra/internal/statepath"
 )
 
 // SchemaVersion is the snapshot schema written. Version 2 added edge origin
@@ -103,10 +104,10 @@ func NewStore(root string) (*Store, error) {
 	if real, err := filepath.EvalSymlinks(a); err == nil {
 		a = real
 	}
-	return &Store{Root: a, Dir: filepath.Join(a, ".pyra", "intelligence")}, nil
+	return &Store{Root: a, Dir: statepath.Intelligence(a)}, nil
 }
 func (s *Store) lock() (*os.File, error) {
-	return os.OpenFile(filepath.Join(s.Dir, ".lock"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	return statepath.OpenFile(filepath.Join(s.Dir, ".lock"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 }
 func (s *Store) Publish(ctx context.Context, snap Snapshot) error {
 	if ctx == nil {
@@ -122,7 +123,7 @@ func (s *Store) Publish(ctx context.Context, snap Snapshot) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if err := safepath.EnsureDir(s.Root, s.Dir, 0700); err != nil {
+	if err := safepath.EnsureDir(statepath.Confine(s.Root), s.Dir, 0700); err != nil {
 		return err
 	}
 	lock, e := s.lock()
@@ -131,7 +132,7 @@ func (s *Store) Publish(ctx context.Context, snap Snapshot) error {
 	}
 	defer func() {
 		_ = lock.Close()
-		_ = os.Remove(lock.Name())
+		_ = statepath.Remove(lock.Name())
 	}()
 	snap.Schema = SchemaVersion
 	if snap.Created == "" {
@@ -144,7 +145,7 @@ func (s *Store) Publish(ctx context.Context, snap Snapshot) error {
 		return e
 	}
 	name := "segment-" + checksum(data)[:16] + ".json"
-	if e = safepath.AtomicWrite(s.Root, filepath.Join(s.Dir, name), data, 0600, 0700); e != nil {
+	if e = safepath.AtomicWrite(statepath.Confine(s.Root), filepath.Join(s.Dir, name), data, 0600, 0700); e != nil {
 		return e
 	}
 	m := Manifest{Schema: SchemaVersion, Revision: snap.Revision, Repository: snap.Repository, Tool: snap.Tool, Provider: snap.Provider, Segments: []Segment{{Name: name, Checksum: checksum(data), Bytes: int64(len(data))}}, Checksum: checksum(data)}
@@ -152,7 +153,7 @@ func (s *Store) Publish(ctx context.Context, snap Snapshot) error {
 	if e != nil {
 		return e
 	}
-	return safepath.AtomicWrite(s.Root, filepath.Join(s.Dir, "manifest.json"), mb, 0600, 0700)
+	return safepath.AtomicWrite(statepath.Confine(s.Root), filepath.Join(s.Dir, "manifest.json"), mb, 0600, 0700)
 }
 func (s *Store) Read(ctx context.Context) (Snapshot, error) {
 	s.mu.RLock()
@@ -194,7 +195,7 @@ func (s *Store) Read(ctx context.Context) (Snapshot, error) {
 	snap.Legacy = snap.Schema == LegacySchemaVersion
 	return snap, nil
 }
-func (s *Store) Remove() error { s.mu.Lock(); defer s.mu.Unlock(); return os.RemoveAll(s.Dir) }
+func (s *Store) Remove() error { s.mu.Lock(); defer s.mu.Unlock(); return statepath.RemoveAll(s.Dir) }
 
 func DigestFiles(ctx context.Context, root string, paths []string) ([]FileFact, error) {
 	if ctx == nil {

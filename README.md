@@ -1047,6 +1047,22 @@ The filter protection reads the configuration and then runs the command, as two 
 
 ---
 
+## State and read-only mode
+
+Pyra keeps its state (the intelligence snapshot, triage, coverage, knowledge, hook sessions, and the usage ledger) in `.pyra/` at the repository root. Two settings change that, for a pipeline that checks a change and must not alter it:
+
+- **`PYRA_STATE_DIR=<dir>`** keeps the state in `<dir>/<key>` instead, where `<key>` is the first 16 hex characters of the SHA-256 of the repository's resolved absolute path. Pyra then creates nothing in the repository. `pyra uninstall` removes the state from there.
+- **`--read-only`**, or **`PYRA_READ_ONLY=1`**, writes no file except the outputs the command names (`--out`) and temporary files directly in the operating system's temporary directory. A command removes its temporary files before it exits, and a command that leaves one behind fails. A command that needs to write state, such as `pyra intel init`, fails with exit status 2 and names the write it refused. A best-effort write, such as the usage ledger, is skipped and the command goes on.
+
+```sh
+pyra gate . --diff --risk --read-only
+pyra risk --store . --json --read-only
+```
+
+Exit status 2 means Pyra could not do what it was asked. Exit status 1 still means the command ran and reported a failure, such as a blocking gate finding.
+
+---
+
 ## Appendix: Reference tier and OKF format
 
 The Reference tier is optional supporting material (abundant, summarized, searchable) rendered as an **Open Knowledge Format** (OKF) bundle: human- and agent-readable Markdown with YAML frontmatter, exchangeable without a central registry ([What is OKF?](https://openknowledgeformat.com/what-is-okf)). It is the right tool when you want a large docs corpus usable as agent memory without standing up a vector store.

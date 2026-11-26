@@ -27,6 +27,7 @@ import (
 	"github.com/chasedputnam/pyra/internal/gitexec"
 	"github.com/chasedputnam/pyra/internal/gitint"
 	"github.com/chasedputnam/pyra/internal/intelligence"
+	"github.com/chasedputnam/pyra/internal/statepath"
 	"github.com/chasedputnam/pyra/internal/store"
 )
 
@@ -185,7 +186,7 @@ func stateKey(root string) string {
 	if err != nil {
 		return ""
 	}
-	status, err := gitexec.Runner{Dir: root}.Output("status", "--porcelain", "--", ".", ":(exclude).pyra")
+	status, err := gitexec.Runner{Dir: root}.Output(append([]string{"status", "--porcelain", "--", "."}, statepath.Excludes(root)...)...)
 	if err != nil {
 		return ""
 	}

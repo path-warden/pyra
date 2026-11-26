@@ -32,6 +32,7 @@ import (
 	"github.com/chasedputnam/pyra/internal/canon/relate"
 	"github.com/chasedputnam/pyra/internal/canon/validate"
 	"github.com/chasedputnam/pyra/internal/config"
+	"github.com/chasedputnam/pyra/internal/statepath"
 )
 
 // canonIDRef matches a literal canonical artifact ID anywhere in text (the
@@ -572,11 +573,11 @@ func placeholder(spec artifacts.ArtifactSpec, name string) string {
 
 func writeArtifact(target, content string) error {
 	if dir := filepath.Dir(target); dir != "" && dir != "." {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
+		if err := statepath.MkdirAll(dir, 0o755); err != nil {
 			return err
 		}
 	}
-	return os.WriteFile(target, []byte(content), 0o644)
+	return statepath.WriteFile(target, []byte(content), 0o644)
 }
 
 func titleize(normalized string) string {

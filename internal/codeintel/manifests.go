@@ -12,6 +12,8 @@ import (
 	"strings"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/chasedputnam/pyra/internal/statepath"
 )
 
 // This file reads the build manifests import resolution consults
@@ -371,7 +373,7 @@ func compileDatabaseIncludeDirs(root string, diag func(error)) []string {
 	entries, _ := os.ReadDir(root)
 	var subs []string
 	for _, e := range entries {
-		if e.IsDir() && !isAlwaysExcludedDir(e.Name()) {
+		if e.IsDir() && !isAlwaysExcludedDir(e.Name()) && !statepath.IsStateDir(root, filepath.Join(root, e.Name())) {
 			if _, err := os.Stat(filepath.Join(root, e.Name(), "compile_commands.json")); err == nil {
 				subs = append(subs, e.Name()+"/compile_commands.json")
 			}

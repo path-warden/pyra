@@ -17,6 +17,7 @@ import (
 	"github.com/chasedputnam/pyra/internal/canon/parse"
 	"github.com/chasedputnam/pyra/internal/canon/validate"
 	"github.com/chasedputnam/pyra/internal/config"
+	"github.com/chasedputnam/pyra/internal/statepath"
 	"github.com/chasedputnam/pyra/internal/store"
 )
 
@@ -45,6 +46,9 @@ func runPromote(cmd *cobra.Command, args []string) error {
 	storeRoot, _ := cmd.Flags().GetString("store")
 	typ := strings.ToLower(mustFlag(cmd, "type"))
 	outPath, _ := cmd.Flags().GetString("out")
+	if outPath != "" {
+		statepath.AllowOutput(outPath) // a named output may be written in read-only mode (REQ-702)
+	}
 
 	reg := artifacts.Default()
 	spec, ok := reg[typ]
@@ -89,11 +93,11 @@ func runPromote(cmd *cobra.Command, args []string) error {
 	content := promoteScaffold(id, typ, title, item.Body, spec)
 
 	if dir := filepath.Dir(outPath); dir != "" && dir != "." {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
+		if err := statepath.MkdirAll(dir, 0o755); err != nil {
 			return err
 		}
 	}
-	if err := os.WriteFile(outPath, []byte(content), 0o644); err != nil {
+	if err := statepath.WriteFile(outPath, []byte(content), 0o644); err != nil {
 		return err
 	}
 	color.Green("Promoted %s -> %s artifact %s", item.ID, typ, id)

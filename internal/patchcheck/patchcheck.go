@@ -7,12 +7,12 @@ import (
 	stdcontext "context"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/chasedputnam/pyra/internal/codeintel"
 	"github.com/chasedputnam/pyra/internal/gitexec"
+	"github.com/chasedputnam/pyra/internal/statepath"
 )
 
 const context = 3
@@ -184,13 +184,13 @@ func Verify(root, diff string) error {
 	if !gitexec.Available() {
 		return ErrGitUnavailable
 	}
-	dir, err := os.MkdirTemp("", "pyra-patch-*")
+	dir, err := statepath.MkdirTemp("", "pyra-patch-*")
 	if err != nil {
 		return err
 	}
-	defer func() { _ = os.RemoveAll(dir) }()
+	defer func() { _ = statepath.RemoveAll(dir) }()
 	patchFile := filepath.Join(dir, "change.diff")
-	if err := os.WriteFile(patchFile, []byte(diff), 0o600); err != nil {
+	if err := statepath.WriteFile(patchFile, []byte(diff), 0o600); err != nil {
 		return err
 	}
 	git := gitexec.Runner{Dir: root, Env: []string{"GIT_INDEX_FILE=" + filepath.Join(dir, "index")}}

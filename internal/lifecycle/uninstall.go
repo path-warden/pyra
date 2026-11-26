@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+
+	"github.com/chasedputnam/pyra/internal/statepath"
 )
 
 type UninstallPlan struct {
@@ -27,8 +29,26 @@ func PlanUninstall(root string) (UninstallPlan, error) {
 	if e != nil {
 		return UninstallPlan{}, e
 	}
+	owned := ownedIntelligence
+	if os.Getenv(statepath.StateDirEnv) != "" {
+		// State lives outside the repository (REQ-701): plan against the
+		// repository's state directory, with the same names minus ".pyra/".
+		base, e := filepath.Abs(statepath.Dir(abs))
+		if e != nil {
+			return UninstallPlan{}, e
+		}
+		if real, e := filepath.EvalSymlinks(base); e == nil {
+			base = real
+		} else if os.IsNotExist(e) {
+			return UninstallPlan{Root: base}, nil
+		}
+		abs, owned = base, nil
+		for _, rel := range ownedIntelligence {
+			owned = append(owned, strings.TrimPrefix(rel, ".pyra/"))
+		}
+	}
 	p := UninstallPlan{Root: abs}
-	for _, rel := range ownedIntelligence {
+	for _, rel := range owned {
 		if isCanonRelative(rel) {
 			return UninstallPlan{}, ErrCanonPath
 		}
@@ -86,7 +106,7 @@ func (p UninstallPlan) Apply() error {
 		if info.Mode()&os.ModeSymlink != 0 {
 			return errors.New("refusing to remove symlink")
 		}
-		if e = os.Remove(full); e != nil {
+		if e = statepath.Remove(full); e != nil {
 			if info.IsDir() && errors.Is(e, syscall.ENOTEMPTY) {
 				continue
 			}

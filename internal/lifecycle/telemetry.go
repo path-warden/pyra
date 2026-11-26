@@ -8,6 +8,8 @@ import (
 	"sort"
 	"sync"
 	"time"
+
+	"github.com/chasedputnam/pyra/internal/statepath"
 )
 
 type Consent bool
@@ -49,7 +51,7 @@ type Telemetry struct {
 // NewTelemetryForRoot.
 func NewTelemetry(sink EventSink) *Telemetry { return &Telemetry{sink: sink} }
 func telemetryConfigPath(root string) string {
-	return filepath.Join(root, ".pyra", "intelligence", "config")
+	return statepath.Intelligence(root, "config")
 }
 
 // NewTelemetryForRoot loads consent from root/.pyra/intelligence/config.
@@ -132,7 +134,7 @@ type UsageLedger struct {
 }
 
 func NewUsageLedger(root string) *UsageLedger {
-	l := &UsageLedger{path: filepath.Join(root, ".pyra", "intelligence", "usage.json")}
+	l := &UsageLedger{path: statepath.Intelligence(root, "usage.json")}
 	if info, e := os.Stat(l.path); e == nil && info.Mode().Perm() == 0600 {
 		if b, e := os.ReadFile(l.path); e == nil {
 			var entries []Usage
@@ -192,22 +194,22 @@ func (l *UsageLedger) Summaries() []UsageSummary { return l.Summary() }
 
 func writePrivateJSON(path string, v any) error {
 	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0700); err != nil {
+	if err := statepath.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
-	if err := os.Chmod(dir, 0700); err != nil {
+	if err := statepath.Chmod(dir, 0700); err != nil {
 		return err
 	}
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(dir, ".tmp-")
+	tmp, err := statepath.CreateTemp(dir, ".tmp-")
 	if err != nil {
 		return err
 	}
 	tmpName := tmp.Name()
-	defer func() { _ = os.Remove(tmpName) }()
+	defer func() { _ = statepath.Remove(tmpName) }()
 	if err = tmp.Chmod(0600); err == nil {
 		_, err = tmp.Write(b)
 	}
@@ -220,8 +222,8 @@ func writePrivateJSON(path string, v any) error {
 	if err != nil {
 		return err
 	}
-	if err = os.Rename(tmpName, path); err != nil {
+	if err = statepath.Rename(tmpName, path); err != nil {
 		return err
 	}
-	return os.Chmod(path, 0600)
+	return statepath.Chmod(path, 0600)
 }

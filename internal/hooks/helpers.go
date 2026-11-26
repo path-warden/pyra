@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/chasedputnam/pyra/internal/statepath"
 )
 
 // upsertBlock inserts or replaces the pyra-managed block (delimited by
@@ -102,7 +104,7 @@ func arrayField(obj map[string]any, key string) ([]any, error) {
 // writeJSONObject writes obj as indented JSON, creating parent directories.
 func writeJSONObject(path string, obj map[string]any) error {
 	if dir := filepath.Dir(path); dir != "" && dir != "." {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
+		if err := statepath.MkdirAll(dir, 0o755); err != nil {
 			return err
 		}
 	}
@@ -111,5 +113,5 @@ func writeJSONObject(path string, obj map[string]any) error {
 		return err
 	}
 	data = append(data, '\n')
-	return os.WriteFile(path, data, 0o644)
+	return statepath.WriteFile(path, data, 0o644)
 }

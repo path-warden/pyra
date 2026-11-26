@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/chasedputnam/pyra/internal/safepath"
+	"github.com/chasedputnam/pyra/internal/statepath"
 	"os"
 	"path/filepath"
 	"sort"
@@ -468,14 +469,14 @@ func NewStore(root string) (*Store, error) {
 		}
 		return nil, e
 	}
-	return &Store{Root: a, Dir: filepath.Join(a, ".pyra", "intelligence", "coverage")}, nil
+	return &Store{Root: a, Dir: statepath.Intelligence(a, "coverage")}, nil
 }
 
 func (s *Store) ensureDir() error {
-	if err := safepath.EnsureDir(s.Root, s.Dir, 0700); err != nil {
+	if err := safepath.EnsureDir(statepath.Confine(s.Root), s.Dir, 0700); err != nil {
 		return err
 	}
-	return os.Chmod(s.Dir, 0700)
+	return statepath.Chmod(s.Dir, 0700)
 }
 
 func mergeRuns(runs []CoverageRun) CoverageRun {
@@ -563,12 +564,12 @@ func (s *Store) Publish(ctx context.Context, run CoverageRun) error {
 	}
 	target := filepath.Join(s.Dir, d+".json")
 	if _, err = os.Lstat(target); os.IsNotExist(err) {
-		tmp, e := os.CreateTemp(s.Dir, ".run-*.tmp")
+		tmp, e := statepath.CreateTemp(s.Dir, ".run-*.tmp")
 		if e != nil {
 			return e
 		}
 		tmpName := tmp.Name()
-		defer func() { _ = os.Remove(tmpName) }()
+		defer func() { _ = statepath.Remove(tmpName) }()
 		if _, e = tmp.Write(b); e == nil {
 			e = tmp.Chmod(0600)
 		}
@@ -579,7 +580,7 @@ func (s *Store) Publish(ctx context.Context, run CoverageRun) error {
 			return e
 		}
 
-		if e = os.Rename(tmpName, target); e != nil {
+		if e = statepath.Rename(tmpName, target); e != nil {
 			return e
 		}
 	} else if err != nil {
@@ -606,7 +607,7 @@ func (s *Store) updateManifest() error {
 		if st.Mode()&os.ModeSymlink != 0 || !st.Mode().IsRegular() {
 			return errors.New("coverage segment is not a regular file")
 		}
-		if e = os.Chmod(path, 0600); e != nil {
+		if e = statepath.Chmod(path, 0600); e != nil {
 			return e
 		}
 		b, e := os.ReadFile(path)
@@ -627,7 +628,7 @@ func (s *Store) updateManifest() error {
 	if err != nil {
 		return err
 	}
-	return safepath.AtomicWrite(s.Root, filepath.Join(s.Dir, "manifest.json"), m, 0600, 0700)
+	return safepath.AtomicWrite(statepath.Confine(s.Root), filepath.Join(s.Dir, "manifest.json"), m, 0600, 0700)
 }
 
 func (s *Store) Read(ctx context.Context) (CoverageSnapshot, error) {
@@ -698,7 +699,7 @@ func (s *Store) Load(ctx context.Context) (CoverageSnapshot, error) { return s.R
 func (s *Store) Remove() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return os.RemoveAll(s.Dir)
+	return statepath.RemoveAll(s.Dir)
 
 }
 func ImpactedWithInferred(r CoverageRun, c map[string][]LineRange, i []string) ([]string, []string) {

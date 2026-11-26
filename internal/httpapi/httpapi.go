@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -20,6 +19,7 @@ import (
 	"github.com/chasedputnam/pyra/internal/intelligence"
 	"github.com/chasedputnam/pyra/internal/knowledge"
 	"github.com/chasedputnam/pyra/internal/security"
+	"github.com/chasedputnam/pyra/internal/statepath"
 	"github.com/chasedputnam/pyra/internal/workspace"
 )
 
@@ -461,7 +461,7 @@ func (a *api) generic(w http.ResponseWriter, r *http.Request) {
 		}
 		a.respond(w, v, err)
 	case "workspace":
-		path := filepath.Join(a.cfg.Root, ".pyra", "intelligence", "workspace.json")
+		path := statepath.Intelligence(a.cfg.Root, "workspace.json")
 		v, err := workspace.Load(path)
 		if os.IsNotExist(err) {
 			v, err = workspace.NewManifest(a.cfg.Root)

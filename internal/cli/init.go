@@ -14,6 +14,7 @@ import (
 	"github.com/chasedputnam/pyra/internal/config"
 	"github.com/chasedputnam/pyra/internal/hooks"
 	"github.com/chasedputnam/pyra/internal/intelligence"
+	"github.com/chasedputnam/pyra/internal/statepath"
 )
 
 var initCmd = &cobra.Command{
@@ -373,18 +374,18 @@ func dedupeStrings(in []string) []string {
 // writeStore performs the filesystem effects: store root, .okf/config.yaml, and
 // each canon root. Creating directories is idempotent and never deletes content.
 func writeStore(storeRoot string, cfg config.Config) error {
-	if err := os.MkdirAll(storeRoot, 0o755); err != nil {
+	if err := statepath.MkdirAll(storeRoot, 0o755); err != nil {
 		return err
 	}
 	cfgPath := config.Path(storeRoot)
-	if err := os.MkdirAll(filepath.Dir(cfgPath), 0o755); err != nil {
+	if err := statepath.MkdirAll(filepath.Dir(cfgPath), 0o755); err != nil {
 		return err
 	}
-	if err := os.WriteFile(cfgPath, []byte(config.Render(cfg)), 0o644); err != nil {
+	if err := statepath.WriteFile(cfgPath, []byte(config.Render(cfg)), 0o644); err != nil {
 		return err
 	}
 	for _, root := range cfg.CanonRoots {
-		if err := os.MkdirAll(filepath.Join(storeRoot, root), 0o755); err != nil {
+		if err := statepath.MkdirAll(filepath.Join(storeRoot, root), 0o755); err != nil {
 			return err
 		}
 	}

@@ -11,6 +11,7 @@ import (
 
 	"github.com/chasedputnam/pyra/internal/config"
 	"github.com/chasedputnam/pyra/internal/scale"
+	"github.com/chasedputnam/pyra/internal/statepath"
 	"github.com/chasedputnam/pyra/internal/store"
 )
 
@@ -40,6 +41,9 @@ func runExport(cmd *cobra.Command, args []string) error {
 	documents, _ := cmd.Flags().GetBool("documents")
 	graph, _ := cmd.Flags().GetBool("graph")
 	outPath, _ := cmd.Flags().GetString("out")
+	if outPath != "" {
+		statepath.AllowOutput(outPath) // a named output may be written in read-only mode (REQ-702)
+	}
 
 	if !documents && !graph {
 		return fmt.Errorf("specify --documents and/or --graph")
@@ -69,7 +73,7 @@ func runExport(cmd *cobra.Command, args []string) error {
 	}
 
 	if outPath != "" {
-		if err := os.WriteFile(outPath, []byte(out.String()), 0o644); err != nil {
+		if err := statepath.WriteFile(outPath, []byte(out.String()), 0o644); err != nil {
 			return err
 		}
 		color.Green("Exported to %s", outPath)

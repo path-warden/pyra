@@ -4,8 +4,9 @@ package embed
 import (
 	"embed"
 	"io/fs"
-	"os"
 	"path/filepath"
+
+	"github.com/chasedputnam/pyra/internal/statepath"
 )
 
 //go:embed demo-bundle
@@ -14,7 +15,7 @@ var demoBundleFS embed.FS
 // ExtractDemoBundle extracts the embedded demo bundle to a temporary directory.
 // Returns the path to the extracted bundle.
 func ExtractDemoBundle() (tmpDir string, err error) {
-	tmpDir, err = os.MkdirTemp("", "pyra-demo-*")
+	tmpDir, err = statepath.MkdirTemp("", "pyra-demo-*")
 	if err != nil {
 		return "", err
 	}
@@ -22,7 +23,7 @@ func ExtractDemoBundle() (tmpDir string, err error) {
 	// Clean up on error
 	defer func() {
 		if err != nil {
-			_ = os.RemoveAll(tmpDir)
+			_ = statepath.RemoveAll(tmpDir)
 			tmpDir = ""
 		}
 	}()
@@ -41,7 +42,7 @@ func ExtractDemoBundle() (tmpDir string, err error) {
 		targetPath := filepath.Join(tmpDir, relPath)
 
 		if d.IsDir() {
-			return os.MkdirAll(targetPath, 0755)
+			return statepath.MkdirAll(targetPath, 0755)
 		}
 
 		content, readErr := demoBundleFS.ReadFile(path)
@@ -49,7 +50,7 @@ func ExtractDemoBundle() (tmpDir string, err error) {
 			return readErr
 		}
 
-		return os.WriteFile(targetPath, content, 0644)
+		return statepath.WriteFile(targetPath, content, 0644)
 	})
 
 	return tmpDir, err

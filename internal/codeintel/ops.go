@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/chasedputnam/pyra/internal/statepath"
 )
 
 // Ops is the shared operation surface both the CLI and MCP faces call. All
@@ -369,7 +371,7 @@ func (o *Ops) walk(dir string, fn func(path, rel string) error) error {
 		}
 		name := d.Name()
 		if d.IsDir() {
-			if isAlwaysExcludedDir(name) || ig.match(path, true) {
+			if isAlwaysExcludedDir(name) || statepath.IsStateDir(o.root, path) || ig.match(path, true) {
 				return filepath.SkipDir
 			}
 			return nil
@@ -423,7 +425,7 @@ func (o *Ops) WalkFiles(ctx context.Context, dir string, fn func(path, rel strin
 		default:
 		}
 		if d.IsDir() {
-			if isAlwaysExcludedDir(d.Name()) || ig.match(path, true) {
+			if isAlwaysExcludedDir(d.Name()) || statepath.IsStateDir(o.root, path) || ig.match(path, true) {
 				return filepath.SkipDir
 			}
 			return nil

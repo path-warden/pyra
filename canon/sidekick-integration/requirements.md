@@ -129,9 +129,10 @@ make Pyra an audit store: Sidekick keeps the run ledger and the decision records
 ### Requirement 7: State outside the repository, and read-only operation
 
 - [REQ-701] WHERE `PYRA_STATE_DIR` is set THEN Pyra SHALL keep all of its state for a repository in a directory under that path keyed by the repository's absolute path, and SHALL NOT create `.pyra/` in the repository.
-- [REQ-702] WHERE `--read-only` is given or `PYRA_READ_ONLY=1` is set THEN Pyra SHALL write no file anywhere except the files the caller names with `--evidence` or `--out`.
+- [REQ-702] WHERE `--read-only` is given or `PYRA_READ_ONLY=1` is set THEN Pyra SHALL write no file outside the operating system's temporary directory except the files the caller names with `--evidence` or `--out`.
 - [REQ-703] IF a command needs to write state while read-only mode is on THEN Pyra SHALL fail that command with exit status 2 and an error naming the write, and SHALL NOT perform it.
 - [REQ-704] WHEN `pyra gate`, `pyra risk`, or `pyra rules` runs in read-only mode THEN the repository's tracked and untracked files SHALL be byte-identical before and after the run.
+- [REQ-705] WHERE read-only mode is on THEN Pyra SHALL remove every temporary file and directory it created before the command exits.
 
 ### Requirement 8: Plan scope
 
