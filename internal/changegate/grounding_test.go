@@ -75,3 +75,23 @@ func TestGroundingPlan(t *testing.T) {
 		t.Fatalf("a plan with no related requirements: ungrounded = %v, want %v", got, want)
 	}
 }
+
+// TestGroundingReadsEveryLineAndEveryPathForm (REQ-902 as amended): "a line in
+// A" is any line of A's file, including text before the first section, and "a
+// file path" includes a slash path without an extension and a backticked name.
+// A bare word and a directory do not count.
+func TestGroundingReadsEveryLineAndEveryPathForm(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, "scripts/run", "#!/bin/sh\n")
+	writeFile(t, root, "Makefile", "all:\n")
+	writeFile(t, root, "store/a.go", "package store\n")
+	writeFile(t, root, "canon/a.md", "---\nschema_version: 1\nid: OKF-0000000GRF01\ntype: requirement\n---\n\n# Requirements\n\n"+
+		"REQ-101 is implemented in store/a.go.\n\n"+ // before the first section
+		"## Problem\n\nA problem.\n\n"+
+		"REQ-102 runs through scripts/run.\nREQ-103 is built by `Makefile`.\nREQ-104 is built by Makefile.\nREQ-105 lives somewhere in store/.\n\n"+
+		"## Requirements\n\n- [REQ-101] The system SHALL a.\n- [REQ-102] The system SHALL b.\n- [REQ-103] The system SHALL c.\n- [REQ-104] The system SHALL d.\n- [REQ-105] The system SHALL e.\n")
+	got := ungrounded(t, root, GroundingAll, "")
+	if want := []string{"OKF-0000000GRF01 REQ-104", "OKF-0000000GRF01 REQ-105"}; !slices.Equal(got, want) {
+		t.Fatalf("ungrounded = %v, want %v", got, want)
+	}
+}

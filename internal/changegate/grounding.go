@@ -26,8 +26,15 @@ const (
 
 var (
 	reqIDToken = regexp.MustCompile(`\bREQ-\d+\b`)
-	// pathToken is a slash path with a file extension, such as store/a.go.
-	pathToken = regexp.MustCompile(`[A-Za-z0-9_][A-Za-z0-9_.\-/]*\.[A-Za-z0-9]+`)
+	// pathTokens are the forms a file path takes in prose: a slash path, with
+	// or without an extension (store/a.go, scripts/run); a name with an
+	// extension (README.md); or anything in backticks (`Makefile`). A bare word
+	// is not a path, so ordinary words cannot match files at the root.
+	pathTokens = []*regexp.Regexp{
+		regexp.MustCompile(`[A-Za-z0-9_.\-]+(?:/[A-Za-z0-9_.\-]+)+`),
+		regexp.MustCompile(`[A-Za-z0-9_][A-Za-z0-9_.\-]*\.[A-Za-z0-9]+`),
+		regexp.MustCompile("`([^`\\s]+)`"),
+	}
 )
 
 // EvaluateGrounding reports each requirement in scope that no line grounds
@@ -98,13 +105,21 @@ func EvaluateGrounding(s *store.Store, ops *codeintel.Ops, codeRoot, mode, planI
 		// A symbol ID's own path is part of the symbol, not a separate
 		// mention: a symbol that no longer resolves must not ground the line
 		// through the file it used to be in.
-		for _, p := range pathToken.FindAllString(symbolIDRe.ReplaceAllString(line, " "), -1) {
-			target := filepath.Join(codeRoot, filepath.FromSlash(p))
-			if safepath.Check(codeRoot, target) != nil {
-				continue
-			}
-			if fi, err := os.Stat(target); err == nil && fi.Mode().IsRegular() {
-				return true
+		rest := symbolIDRe.ReplaceAllString(line, " ")
+		for _, re := range pathTokens {
+			for _, m := range re.FindAllStringSubmatch(rest, -1) {
+				p := m[len(m)-1] // the backticked form captures inside the quotes
+				// Try the token as written and without trailing sentence
+				// punctuation, so "in store/a.go." names store/a.go.
+				for _, cand := range []string{p, strings.TrimRight(p, ".,;:")} {
+					target := filepath.Join(codeRoot, filepath.FromSlash(strings.TrimPrefix(cand, "./")))
+					if cand == "" || safepath.Check(codeRoot, target) != nil {
+						continue
+					}
+					if fi, err := os.Stat(target); err == nil && fi.Mode().IsRegular() {
+						return true
+					}
+				}
 			}
 		}
 		return false
@@ -117,7 +132,7 @@ func EvaluateGrounding(s *store.Store, ops *codeintel.Ops, codeRoot, mode, planI
 			token := regexp.MustCompile(`\b` + regexp.QuoteMeta(id) + `\b`)
 			grounded := false
 			for _, a := range family {
-				for _, line := range strings.Split(a.Body, "\n") {
+				for _, line := range artifactLines(s, a) {
 					if token.MatchString(line) && resolves(line) {
 						grounded = true
 						break
@@ -140,6 +155,18 @@ func EvaluateGrounding(s *store.Store, ops *codeintel.Ops, codeRoot, mode, planI
 		}
 	}
 	return out
+}
+
+// artifactLines returns the lines of an artifact's file, read from the store
+// root, which is the trusted commit's copy under --canon-ref. REQ-902 counts
+// "a line in A", and the parsed Body leaves out text between the title and the
+// first section. If the file cannot be read, the Body stands in.
+func artifactLines(s *store.Store, a *store.Item) []string {
+	data, err := os.ReadFile(filepath.Join(s.Root, a.Path))
+	if err != nil {
+		return strings.Split(a.Body, "\n")
+	}
+	return strings.Split(string(data), "\n")
 }
 
 // definedIDs returns the requirement IDs an artifact defines, in order.
