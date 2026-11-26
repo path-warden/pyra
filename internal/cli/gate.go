@@ -55,6 +55,8 @@ func init() {
 	gateCmd.Flags().Bool("risk", false, "Also score the change for defect risk (implies change-aware; staged by default)")
 	gateCmd.Flags().Bool("recursive", false, "Also gate nested sub-module stores (directories with their own .okf/config.yaml)")
 	gateCmd.Flags().String("config", "", "Read the configuration from this file and ignore the store's .okf/config.yaml")
+	gateCmd.Flags().String("evidence", "", "Also write a pyra.evidence/v1 document to this file: the inputs, the subject, and the result with typed facts")
+	gateCmd.Flags().String("evaluation-time", "", "With --evidence, record this RFC 3339 time verbatim instead of omitting the evaluation time")
 	gateCmd.Flags().String("history-repo", "", "With --risk, read the baseline, co-change partners, and author experience from this full clone instead of the store")
 	gateCmd.Flags().String("canon-ref", "", "Read Canon, and the configuration unless --config is given, from the git objects of this commit instead of the working tree")
 }
@@ -121,6 +123,11 @@ func runGate(cmd *cobra.Command, args []string) error {
 		// trusted inputs exist to avoid (OKF-GRGF6NN9NVWE REQ-106).
 		return &ExitError{Code: 2, Err: errors.New("--recursive cannot be combined with --config or --canon-ref")}
 	}
+	evidencePath, _ := cmd.Flags().GetString("evidence")
+	evalTime, _ := cmd.Flags().GetString("evaluation-time")
+	if err := checkEvidenceFlags(evidencePath, evalTime, recursive); err != nil {
+		return &ExitError{Code: 2, Err: err}
+	}
 	inputs, err := trusted.Resolve(storeRoot, trusted.Source{ConfigFile: configFile, CanonRef: canonRef})
 	if err != nil {
 		return &ExitError{Code: 2, Err: err} // never fall back to the working tree (REQ-105)
@@ -137,12 +144,20 @@ func runGate(cmd *cobra.Command, args []string) error {
 		src, on = changegate.Source{Kind: changegate.SourceStaged}, true
 	}
 	historyRepo, _ := cmd.Flags().GetString("history-repo")
-	res, changedCount, err := computeGateWith(storeRoot, inputs, src, on, risk, changerisk.Options{HistoryRepo: historyRepo})
+	run, err := computeGateRun(storeRoot, inputs, src, on, risk, changerisk.Options{HistoryRepo: historyRepo})
 	if cannotEvaluate(err) {
 		return &ExitError{Code: 2, Err: err} // could not evaluate, not a failed check
 	}
 	if err != nil {
 		return err
+	}
+	res, changedCount := run.Result, run.Changed
+	if evidencePath != "" {
+		// Before rendering and before os.Exit, and while a materialized Canon
+		// still exists for its digest.
+		if err := writeEvidence(evidencePath, evalTime, storeRoot, inputs, src, on, risk, run); err != nil {
+			return &ExitError{Code: 2, Err: fmt.Errorf("--evidence: %w", err)}
+		}
 	}
 
 	if recursive {
@@ -202,10 +217,24 @@ func cannotEvaluate(err error) bool {
 // symbols Canon cites are read from storeRoot, so drift is measured against
 // the change (OKF-GRGF6NN9NVWE REQ-107).
 func computeGateWith(storeRoot string, inputs trusted.Resolved, src changegate.Source, on, risk bool, riskOpts changerisk.Options) (gate.Result, int, error) {
+	run, err := computeGateRun(storeRoot, inputs, src, on, risk, riskOpts)
+	return run.Result, run.Changed, err
+}
+
+// gateRun is one gate evaluation: the result, the number of changed files (-1
+// with no change source), and the change-risk report when --risk ran.
+type gateRun struct {
+	Result  gate.Result
+	Changed int
+	Risk    *changerisk.Report
+}
+
+func computeGateRun(storeRoot string, inputs trusted.Resolved, src changegate.Source, on, risk bool, riskOpts changerisk.Options) (gateRun, error) {
+	none := gateRun{Changed: -1}
 	cfg := inputs.Config
 	res, err := gate.Run(inputs.CanonRoot, cfg)
 	if err != nil {
-		return gate.Result{}, -1, err
+		return none, err
 	}
 	if len(inputs.Unsafe) > 0 { // merging nothing would turn "issues": null into [] (REQ-1601)
 		res = res.Merge(gate.ApplyPolicy(cfg, inputs.Unsafe))
@@ -217,11 +246,11 @@ func computeGateWith(storeRoot string, inputs trusted.Resolved, src changegate.S
 	}
 	riskOpts.TestMapping = cfg.ChangeRisk.TestMapping
 	if !on {
-		return res, -1, nil
+		return gateRun{Result: res, Changed: -1}, nil
 	}
 	files, err := changegate.ChangedFiles(storeRoot, src)
 	if err != nil {
-		return gate.Result{}, -1, err
+		return none, err
 	}
 	load := store.Load
 	if inputs.Isolated {
@@ -229,20 +258,23 @@ func computeGateWith(storeRoot string, inputs trusted.Resolved, src changegate.S
 	}
 	st, err := load(inputs.CanonRoot, cfg)
 	if err != nil {
-		return gate.Result{}, -1, err
+		return none, err
 	}
 	defer func() { _ = st.Close() }()
 	ops := codeintel.NewOps(nil, storeRoot)
 	res = res.Merge(gate.ApplyPolicy(cfg, changegate.Evaluate(st, ops, files)))
 
+	run := gateRun{Changed: len(files)}
 	if risk {
 		rep, err := changerisk.Assess(storeRoot, storeRoot, riskChange(src), st, ops, riskOpts)
 		if err != nil {
-			return gate.Result{}, -1, err
+			return none, err
 		}
 		res = res.Merge(gate.ApplyPolicy(cfg, rep.Issues()))
+		run.Risk = &rep
 	}
-	return res, len(files), nil
+	run.Result = res
+	return run, nil
 }
 
 // riskChange maps the gate's change source to a changerisk.Change.

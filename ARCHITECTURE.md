@@ -312,6 +312,33 @@ and merged with `Result.Merge`, every existing renderer (text / JSON / SARIF) an
 exit code cover them with no new plumbing. With no change flag, the gate is byte-identical to
 before.
 
+### Trusted inputs and evidence (`internal/trusted`, `internal/evidence`)
+
+For a pipeline that runs the gate on a change it does not trust, the gate takes its inputs from a
+source the change cannot edit, and can write a record of the run. Every addition is behind a flag,
+so the gate's default output is unchanged.
+
+- **Git** runs only through `internal/gitexec`. It ignores system and global configuration,
+  overrides every filter driver the repository defines, and never fetches. A guard test fails on
+  any other git invocation.
+- **Writes** go only through `internal/statepath`. `PYRA_STATE_DIR` moves state out of the
+  repository, and `--read-only` refuses every write except named outputs and temporary files.
+  Both guards are source scans, like the one for git.
+- **Configuration and Canon** come from `trusted.Resolve`: from `--config` and from `--canon-ref`,
+  whose Canon is copied from git objects into a private temporary directory and loaded with
+  `store.LoadIsolated`, which does not search the directories above it. The change and its code
+  still come from the working tree.
+- **The subject** comes from `changegate.DescribeSubject`: the source kind, the commit IDs, and
+  the SHA-256 of a canonical diff whose options pin every setting configuration could change.
+- **Change risk** reports `HistoryStatus`, which says whether the history was shallow or partial
+  and where it was read (`--history-repo`).
+- **`evidence.Build`** combines these with the gate's result and the typed `model.Facts` of each
+  finding into `pyra.evidence/v1`, in canonical JSON: sorted keys, no clock, and a
+  `result_sha256` over the compact result section. The codes are held to `internal/rulecatalog`,
+  whose test scans the linked packages for every code they can emit.
+- **Exit status 2** means the gate could not evaluate the change as asked, distinct from status 1,
+  a gate that ran and blocked.
+
 ### Retrieval (`internal/retrieval`)
 
 ```mermaid

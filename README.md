@@ -1115,6 +1115,48 @@ pyra gate . --diff --risk --history-repo /srv/full-clone --read-only
 pyra risk --store . --json --history-repo /srv/full-clone
 ```
 
+### Evidence for a pipeline
+
+`pyra gate --evidence <file>` also writes a `pyra.evidence/v1` JSON document that names what was judged, with what inputs, and the result, so that a decision made on the gate's result can be recorded and replayed. Standard output does not change. The document is written even when the gate blocks, and in read-only mode it is the only file written.
+
+```sh
+pyra gate . --range "$BASE..$HEAD" --risk --canon-ref "$BASE" --evidence evidence.json --evaluation-time "$STARTED_AT" --read-only
+```
+
+| Field | Holds |
+|---|---|
+| `schema`, `rule_catalog_version` | `pyra.evidence/v1`, and the version of `pyra rules`, so a consumer can tell when a code may be new. |
+| `pyra` | `version`, and `binary_sha256` of the running executable. |
+| `evaluation_time` | The `--evaluation-time` value (RFC 3339), verbatim. Absent without the flag: the document reads no clock. |
+| `inputs.config` | Where the configuration came from (`file`, `commit`, `worktree`, `default`), and the SHA-256 of its bytes. |
+| `inputs.canon` | Where Canon came from (`worktree` or `commit`, with `ref`), the number of artifacts, and the Canon digest. |
+| `inputs.history` | With `--risk`: `source` (`store` or `history_repo`), `shallow`, `partial`, and `sampled` baseline commits. |
+| `subject` | `kind` (`staged`, `range`, `since`, `files`, or `none`), the `base` and `head` commit IDs, `diff_sha256`, and `changed_files`. |
+| `result` | `passed`, `blocking`, `advisory`, and the `issues`, each with `code`, `severity` (`error` blocks), `path`, `line`, typed `facts`, and `message`. |
+| `result_sha256` | The SHA-256 of the result section, so a decision can be bound to it without storing the document. |
+
+**Canonical form.** The document is JSON with object keys sorted, no HTML escaping, two-space indentation, and a trailing newline. Two runs on the same inputs with the same flags write the same bytes. `result_sha256` is the SHA-256 of the `result` object encoded the same way but compact, with no trailing newline.
+
+**Facts, not messages.** `message` is for people and can quote repository text. A consumer that records findings should read `code` and `facts` (`file`, `line`, `artifact`, `symbol`, `expected_test`, `reason`, `partners`, `dependents`, `count`) and hold codes to the set `pyra rules --json` lists.
+
+**Canon digest.** The SHA-256 of one line per Canon file the gate loads, `<path>\0<hex SHA-256 of its bytes>\n`, with store-relative slash paths, sorted by path. A working tree and a commit that hold the same Canon give the same digest.
+
+**Diff digest.** `diff_sha256` is the SHA-256 of the output of this command, run in the repository with system and global git configuration disabled (`GIT_CONFIG_NOSYSTEM=1`, `GIT_CONFIG_GLOBAL=/dev/null`). It pins every diff setting configuration could change. The revisions are `--cached` for a staged change, `BASE HEAD` for a range, and `REF` for `--since`; an explicit file list has no diff digest.
+
+```sh
+git -c core.quotePath=true diff [--cached] --binary --full-index --no-renames --no-color --no-ext-diff --no-textconv --diff-algorithm=myers --indent-heuristic -U3 --inter-hunk-context=0 --src-prefix=a/ --dst-prefix=b/ --no-relative [BASE HEAD | REF] --
+```
+
+`--evaluation-time` needs `--evidence` and must be an RFC 3339 time. `--evidence` cannot be combined with `--recursive`, whose merged result one document could not describe. Each misuse ends the run with exit status 2.
+
+### Verifying a release
+
+Each release publishes `SHA256SUMS` beside its binaries. Check a download before you run it:
+
+```sh
+sha256sum --check --ignore-missing SHA256SUMS
+```
+
 ---
 
 ## Appendix: Reference tier and OKF format

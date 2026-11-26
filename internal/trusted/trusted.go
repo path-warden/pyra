@@ -52,6 +52,8 @@ type Source struct {
 type Resolved struct {
 	Config     config.Config
 	ConfigFrom string // "file", "commit", "worktree", or "default"
+	// ConfigBytes are the configuration bytes used, or nil for the default.
+	ConfigBytes []byte
 	// CanonRoot is the store root to load Canon from: the store itself, or a
 	// temporary directory holding the Canon of the trusted commit.
 	CanonRoot string
@@ -90,7 +92,7 @@ func Resolve(storeRoot string, src Source) (Resolved, error) {
 		if r.Config, err = config.LoadBytes(data); err != nil {
 			return Resolved{}, fmt.Errorf("--config %s: %w", src.ConfigFile, err)
 		}
-		r.ConfigFrom = "file"
+		r.ConfigFrom, r.ConfigBytes = "file", data
 	}
 	if src.CanonRef == "" {
 		if src.ConfigFile == "" {
@@ -99,8 +101,8 @@ func Resolve(storeRoot string, src Source) (Resolved, error) {
 				return Resolved{}, err
 			}
 			r.Config, r.ConfigFrom = cfg, "default"
-			if _, err := os.Stat(config.Path(storeRoot)); err == nil {
-				r.ConfigFrom = "worktree"
+			if data, err := os.ReadFile(config.Path(storeRoot)); err == nil {
+				r.ConfigFrom, r.ConfigBytes = "worktree", data
 			}
 		}
 		r.CanonRoot, r.CanonFrom = storeRoot, "worktree"
@@ -136,11 +138,11 @@ func materialize(storeRoot string, src Source, r *Resolved) error {
 	r.CanonRef, r.CanonFrom, r.Isolated = ref, "commit", true
 
 	if src.ConfigFile == "" {
-		cfg, from, err := configAt(git, ref, prefix)
+		cfg, from, data, err := configAt(git, ref, prefix)
 		if err != nil {
 			return err
 		}
-		r.Config, r.ConfigFrom = cfg, from
+		r.Config, r.ConfigFrom, r.ConfigBytes = cfg, from, data
 	}
 
 	tmp, err := statepath.MkdirTemp("", "pyra-canon-*")
@@ -182,28 +184,28 @@ func materialize(storeRoot string, src Source, r *Resolved) error {
 
 // configAt reads .okf/config.yaml for the store at the trusted commit, or the
 // default configuration when the commit has none (REQ-103).
-func configAt(git gitexec.Runner, ref, prefix string) (config.Config, string, error) {
+func configAt(git gitexec.Runner, ref, prefix string) (config.Config, string, []byte, error) {
 	name := prefix + ".okf/config.yaml"
 	entries, err := listTree(git, ref, name)
 	if err != nil {
-		return config.Config{}, "", err
+		return config.Config{}, "", nil, err
 	}
 	if len(entries) == 0 {
-		return config.Default(), "default", nil
+		return config.Default(), "default", nil, nil
 	}
 	e := entries[0]
 	if e.kind != "blob" || (e.mode != "100644" && e.mode != "100755") {
-		return config.Config{}, "", fmt.Errorf("%s at %s is not a regular file (mode %s)", name, ref, e.mode)
+		return config.Config{}, "", nil, fmt.Errorf("%s at %s is not a regular file (mode %s)", name, ref, e.mode)
 	}
 	data, err := git.Output("cat-file", "blob", e.object)
 	if err != nil {
-		return config.Config{}, "", err
+		return config.Config{}, "", nil, err
 	}
 	cfg, err := config.LoadBytes(data)
 	if err != nil {
-		return config.Config{}, "", fmt.Errorf("%s at %s: %w", name, ref, err)
+		return config.Config{}, "", nil, fmt.Errorf("%s at %s: %w", name, ref, err)
 	}
-	return cfg, "commit", nil
+	return cfg, "commit", data, nil
 }
 
 type treeEntry struct {
