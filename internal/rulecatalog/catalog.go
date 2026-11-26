@@ -37,6 +37,9 @@ type Rule struct {
 }
 
 var rules = []Rule{
+	{Code: "change-outside-plan", DefaultSeverity: model.SeverityError, Since: "1.3.0", Components: []string{"changegate"}, Deterministic: true},
+	{Code: "plan-digest-mismatch", DefaultSeverity: model.SeverityError, Since: "1.3.0", Components: []string{"changegate"}, Deterministic: true},
+	{Code: "plan-unavailable", DefaultSeverity: model.SeverityError, Since: "1.3.0", Components: []string{"changegate"}, Deterministic: true},
 	{Code: "ambiguous-verb", DefaultSeverity: model.SeverityWarning, Since: "1.2.0", Components: []string{"canon/validate"}, Deterministic: true},
 	{Code: "bad_field_shape", DefaultSeverity: model.SeverityWarning, Since: "1.2.0", Components: []string{"validate"}, Deterministic: true},
 	{Code: "broken_internal_link", DefaultSeverity: model.SeverityWarning, Since: "1.2.0", Components: []string{"validate"}, Deterministic: true},

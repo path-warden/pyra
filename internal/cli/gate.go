@@ -55,6 +55,8 @@ func init() {
 	gateCmd.Flags().Bool("risk", false, "Also score the change for defect risk (implies change-aware; staged by default)")
 	gateCmd.Flags().Bool("recursive", false, "Also gate nested sub-module stores (directories with their own .okf/config.yaml)")
 	gateCmd.Flags().String("config", "", "Read the configuration from this file and ignore the store's .okf/config.yaml")
+	gateCmd.Flags().String("plan", "", "Change-aware: report each changed file that this approved plan artifact does not name (implies the staged diff when no change source is given)")
+	gateCmd.Flags().String("plan-sha256", "", "With --plan, require the plan's bytes to have this SHA-256, the version that was approved")
 	gateCmd.Flags().String("evidence", "", "Also write a pyra.evidence/v1 document to this file: the inputs, the subject, and the result with typed facts")
 	gateCmd.Flags().String("evaluation-time", "", "With --evidence, record this RFC 3339 time verbatim instead of omitting the evaluation time")
 	gateCmd.Flags().String("history-repo", "", "With --risk, read the baseline, co-change partners, and author experience from this full clone instead of the store")
@@ -144,7 +146,17 @@ func runGate(cmd *cobra.Command, args []string) error {
 		src, on = changegate.Source{Kind: changegate.SourceStaged}, true
 	}
 	historyRepo, _ := cmd.Flags().GetString("history-repo")
-	run, err := computeGateRun(storeRoot, inputs, src, on, risk, changerisk.Options{HistoryRepo: historyRepo})
+	plan := changegate.PlanCheck{}
+	plan.ID, _ = cmd.Flags().GetString("plan")
+	plan.SHA256, _ = cmd.Flags().GetString("plan-sha256")
+	if plan.SHA256 != "" && plan.ID == "" {
+		return &ExitError{Code: 2, Err: errors.New("--plan-sha256 needs --plan")}
+	}
+	if plan.ID != "" && !on {
+		// Plan scope judges a change; with no source, judge the staged one.
+		src, on = changegate.Source{Kind: changegate.SourceStaged}, true
+	}
+	run, err := computeGateRun(storeRoot, inputs, src, on, risk, changerisk.Options{HistoryRepo: historyRepo}, plan)
 	if cannotEvaluate(err) {
 		return &ExitError{Code: 2, Err: err} // could not evaluate, not a failed check
 	}
@@ -155,7 +167,7 @@ func runGate(cmd *cobra.Command, args []string) error {
 	if evidencePath != "" {
 		// Before rendering and before os.Exit, and while a materialized Canon
 		// still exists for its digest.
-		if err := writeEvidence(evidencePath, evalTime, storeRoot, inputs, src, on, risk, run); err != nil {
+		if err := writeEvidence(evidencePath, evalTime, storeRoot, inputs, src, on, risk, plan.ID, run); err != nil {
 			return &ExitError{Code: 2, Err: fmt.Errorf("--evidence: %w", err)}
 		}
 	}
@@ -217,7 +229,7 @@ func cannotEvaluate(err error) bool {
 // symbols Canon cites are read from storeRoot, so drift is measured against
 // the change (OKF-GRGF6NN9NVWE REQ-107).
 func computeGateWith(storeRoot string, inputs trusted.Resolved, src changegate.Source, on, risk bool, riskOpts changerisk.Options) (gate.Result, int, error) {
-	run, err := computeGateRun(storeRoot, inputs, src, on, risk, riskOpts)
+	run, err := computeGateRun(storeRoot, inputs, src, on, risk, riskOpts, changegate.PlanCheck{})
 	return run.Result, run.Changed, err
 }
 
@@ -229,7 +241,7 @@ type gateRun struct {
 	Risk    *changerisk.Report
 }
 
-func computeGateRun(storeRoot string, inputs trusted.Resolved, src changegate.Source, on, risk bool, riskOpts changerisk.Options) (gateRun, error) {
+func computeGateRun(storeRoot string, inputs trusted.Resolved, src changegate.Source, on, risk bool, riskOpts changerisk.Options, plan changegate.PlanCheck) (gateRun, error) {
 	none := gateRun{Changed: -1}
 	cfg := inputs.Config
 	res, err := gate.Run(inputs.CanonRoot, cfg)
@@ -263,6 +275,9 @@ func computeGateRun(storeRoot string, inputs trusted.Resolved, src changegate.So
 	defer func() { _ = st.Close() }()
 	ops := codeintel.NewOps(nil, storeRoot)
 	res = res.Merge(gate.ApplyPolicy(cfg, changegate.Evaluate(st, ops, files)))
+	if plan.ID != "" {
+		res = res.Merge(gate.ApplyPolicy(cfg, changegate.EvaluatePlan(st, plan, files)))
+	}
 
 	run := gateRun{Changed: len(files)}
 	if risk {

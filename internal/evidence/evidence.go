@@ -41,6 +41,7 @@ type Inputs struct {
 	CanonFiles  int
 
 	Risk    bool
+	Plan    string                    // the --plan artifact ID, or ""
 	History *changerisk.HistoryStatus // when --risk ran
 
 	Subject      changegate.Subject
@@ -94,7 +95,8 @@ type historyInfo struct {
 }
 
 type flags struct {
-	Risk bool `json:"risk"`
+	Risk bool   `json:"risk"`
+	Plan string `json:"plan,omitempty"`
 }
 
 type subject struct {
@@ -139,7 +141,7 @@ func Build(in Inputs) ([]byte, error) {
 		Inputs: inputsInfo{
 			Config: configInfo{From: in.ConfigFrom},
 			Canon:  canonInfo{From: in.CanonFrom, Ref: in.CanonRef, SHA256: in.CanonSHA256, Artifacts: in.CanonFiles},
-			Flags:  flags{Risk: in.Risk},
+			Flags:  flags{Risk: in.Risk, Plan: in.Plan},
 		},
 		Subject: subject{
 			Kind: in.Subject.Kind, Base: in.Subject.Base, Head: in.Subject.Head,

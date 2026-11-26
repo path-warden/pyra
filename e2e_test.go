@@ -1595,3 +1595,62 @@ func pyraCatalog(t *testing.T) map[string]string {
 	}
 	return m
 }
+
+// TestPlanScopeThroughTheCLI: with --canon-ref the approved plan comes from
+// the trusted commit, so a change cannot widen its own plan, and the approved
+// digest binds the plan to the version a person approved
+// (OKF-GRGF6NN9NVWE REQ-801 to REQ-804).
+func TestPlanScopeThroughTheCLI(t *testing.T) {
+	testkit.HermeticGit(t)
+	const id = "OKF-0000000PLN02"
+	plan := func(files string) string {
+		return "---\nschema_version: 1\nid: " + id + "\ntype: decision\n---\n\n# Plan\n\n## Status\n\nAccepted\n\n## Context\n\nThe change edits " + files + ".\n\n## Decision\n\nWe SHALL edit only those files.\n\n## Consequences\n\nA small change.\n"
+	}
+	r := testkit.NewGitRepo(t)
+	r.Commit("approved plan", map[string]string{
+		"canon/plan.md": plan("store/a.go"),
+		"store/a.go":    "package store\n",
+		"store/b.go":    "package store\n",
+	})
+	approved := evidence.SHA256([]byte(plan("store/a.go")))
+	// The change widens its own plan in the tree, then edits the extra file.
+	r.Write(map[string]string{"canon/plan.md": plan("store/a.go and store/b.go")})
+	r.Stage(map[string]string{"store/a.go": "package store // a\n", "store/b.go": "package store // b\n"})
+
+	run := func(args ...string) (int, string) {
+		t.Helper()
+		out, err := exec.Command(testBinaryPath, append([]string{"gate", r.Root, "--json"}, args...)...).CombinedOutput()
+		var exit *exec.ExitError
+		if errors.As(err, &exit) {
+			return exit.ExitCode(), string(out)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		return 0, string(out)
+	}
+	if code, out := run("--plan", id); code != 0 {
+		t.Fatalf("control: the tree's widened plan names both files, so the gate passes; got exit %d\n%s", code, out)
+	}
+	code, out := run("--plan", id, "--canon-ref", "HEAD")
+	if code != 1 || !strings.Contains(out, `"code": "change-outside-plan"`) || !strings.Contains(out, `"path": "store/b.go"`) || strings.Contains(out, `"path": "store/a.go"`) {
+		t.Fatalf("--canon-ref: exit %d, want 1 with change-outside-plan on store/b.go only\n%s", code, out)
+	}
+	if code, out := run("--plan", id, "--canon-ref", "HEAD", "--plan-sha256", strings.Repeat("0", 64)); code != 1 || !strings.Contains(out, `"code": "plan-digest-mismatch"`) {
+		t.Errorf("a wrong digest: exit %d, want 1 with plan-digest-mismatch\n%s", code, out)
+	}
+	if _, out := run("--plan", id, "--canon-ref", "HEAD", "--plan-sha256", approved); strings.Contains(out, "plan-digest-mismatch") {
+		t.Errorf("the approved digest must match the trusted plan:\n%s", out)
+	}
+	if code, out := run("--plan", "OKF-0000000NONE2", "--canon-ref", "HEAD"); code != 1 || !strings.Contains(out, `"code": "plan-unavailable"`) {
+		t.Errorf("a missing plan: exit %d, want 1 with plan-unavailable\n%s", code, out)
+	}
+	if code, _ := run("--plan-sha256", approved); code != 2 {
+		t.Errorf("--plan-sha256 without --plan: exit %d, want 2", code)
+	}
+	ev := filepath.Join(t.TempDir(), "evidence.json")
+	_, _ = run("--plan", id, "--canon-ref", "HEAD", "--evidence", ev)
+	if data, err := os.ReadFile(ev); err != nil || !strings.Contains(string(data), `"plan": "`+id+`"`) {
+		t.Errorf("the evidence must record the plan: %v\n%s", err, data)
+	}
+}
