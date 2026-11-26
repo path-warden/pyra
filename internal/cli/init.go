@@ -47,6 +47,8 @@ func init() {
 	initCmd.Flags().Bool("agents-only", false, "Only update AGENTS.md and selected agent MCP configurations; skip store config and hooks")
 	initCmd.Flags().String("kiro-agent", "", "Kiro CLI agent config to update when multiple agents exist")
 	initCmd.Flags().Bool("list-agents", false, "List supported agent identifiers without modifying the repository")
+	initCmd.Flags().Bool("crew", false, "Install Kiro hooks into all agent configs (requires --agent kiro)")
+	initCmd.Flags().Bool("context-hooks", false, "Also install the opt-in context hooks (session briefing and pre-edit Canon notice) for the selected Claude Code, Codex, and Kiro CLI agents")
 }
 
 func runInit(cmd *cobra.Command, args []string) error {
@@ -67,9 +69,16 @@ func runInit(cmd *cobra.Command, args []string) error {
 		printStatus("Error: " + err.Error())
 		return err
 	}
+	crew, _ := cmd.Flags().GetBool("crew")
+	kiroAgent, _ := cmd.Flags().GetString("kiro-agent")
+	if crew && kiroAgent != "" {
+		err := fmt.Errorf("--crew and --kiro-agent cannot be used together; --crew configures all agents, --kiro-agent targets one")
+		printStatus("Error: " + err.Error())
+		return err
+	}
 	agentsOnly, _ := cmd.Flags().GetBool("agents-only")
 	if agentsOnly {
-		return runAgentOnlyInit(cmd, storeRoot, selected, quiet)
+		return runAgentOnlyInit(cmd, storeRoot, selected, quiet, crew)
 	}
 
 	cfg, err := resolveInitConfig(cmd)
@@ -86,14 +95,13 @@ func runInit(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	plan, err := agents.BuildPlan(storeRoot, selected)
+	plan, err := agents.BuildPlan(agents.BuildOptions{StoreRoot: storeRoot, Selected: selected, Crew: crew})
 	if err != nil {
 		printStatus("Error: " + err.Error())
 		return err
 	}
 
-	kiroAgent, _ := cmd.Flags().GetString("kiro-agent")
-	hookCtx := hooks.Context{StoreRoot: storeRoot, Config: cfg, KiroAgent: kiroAgent}
+	hookCtx := hooks.Context{StoreRoot: storeRoot, Config: cfg, KiroAgent: kiroAgent, Crew: crew}
 	installers := selectInitInstallers(selected, hookCtx)
 	// Parse every existing structured hook file before the first write. This
 	// preserves init's no-write guarantee for validation failures.
@@ -130,6 +138,15 @@ func runInit(cmd *cobra.Command, args []string) error {
 		reportInitProgress(append(completed, hookCompleted...), hookPending)
 		return err
 	}
+	if contextHooks, _ := cmd.Flags().GetBool("context-hooks"); contextHooks {
+		ctxResults, ctxCompleted, ctxPending, err := applyInitContextHooks(hookCtx, installers)
+		if err != nil {
+			printStatus("Error: " + err.Error())
+			reportInitProgress(append(append(completed, hookCompleted...), ctxCompleted...), ctxPending)
+			return err
+		}
+		hookResults = append(hookResults, ctxResults...)
+	}
 	if !quiet {
 		printInitSummary(storeRoot, cfgPath, cfg, plan, hookResults)
 	}
@@ -150,13 +167,13 @@ func runInit(cmd *cobra.Command, args []string) error {
 // configuration without reading or writing store configuration, Canon roots, or
 // hooks. Store-only flags are rejected so callers never mistake ignored input for
 // an applied configuration change.
-func runAgentOnlyInit(cmd *cobra.Command, storeRoot string, selected []agents.ID, quiet bool) error {
+func runAgentOnlyInit(cmd *cobra.Command, storeRoot string, selected []agents.ID, quiet bool, crew bool) error {
 	if len(selected) == 0 {
 		err := fmt.Errorf("--agents-only requires at least one --agent (use --list-agents)")
 		printStatus("Error: " + err.Error())
 		return err
 	}
-	for _, name := range []string{"repository-key", "canon-root", "ticketing", "force", "kiro-agent", "intelligence"} {
+	for _, name := range []string{"repository-key", "canon-root", "ticketing", "force", "kiro-agent", "intelligence", "context-hooks"} {
 		if cmd.Flags().Changed(name) {
 			err := fmt.Errorf("--%s cannot be used with --agents-only", name)
 			printStatus("Error: " + err.Error())
@@ -164,7 +181,7 @@ func runAgentOnlyInit(cmd *cobra.Command, storeRoot string, selected []agents.ID
 		}
 	}
 
-	plan, err := agents.BuildPlan(storeRoot, selected)
+	plan, err := agents.BuildPlan(agents.BuildOptions{StoreRoot: storeRoot, Selected: selected, Crew: crew})
 	if err != nil {
 		printStatus("Error: " + err.Error())
 		return err
@@ -206,6 +223,30 @@ func applyInitHooks(ctx hooks.Context, installers []hooks.Installer) ([]hooks.Re
 		} else {
 			completed = append(completed, res.Paths...)
 		}
+	}
+	return results, completed, nil, nil
+}
+
+// applyInitContextHooks installs the opt-in context hooks (`--context-hooks`)
+// for the selected agent installers that support them.
+func applyInitContextHooks(ctx hooks.Context, installers []hooks.Installer) ([]hooks.Result, []string, []string, error) {
+	var results []hooks.Result
+	var completed []string
+	for i, installer := range installers {
+		ci, ok := installer.(hooks.ContextInstaller)
+		if !ok {
+			continue
+		}
+		res, err := ci.InstallContext(ctx)
+		if err == nil && res.Action == hooks.ActionAmbiguous {
+			err = fmt.Errorf("%s", res.Detail)
+		}
+		if err != nil {
+			return results, completed, initHookLabels(installers[i:]), fmt.Errorf("install %s context hooks: %w", installer.Target(), err)
+		}
+		res.Detail = "context hooks"
+		results = append(results, res)
+		completed = append(completed, "context-hook:"+string(installer.Target()))
 	}
 	return results, completed, nil, nil
 }
@@ -368,7 +409,11 @@ func printInitSummary(storeRoot, cfgPath string, cfg config.Config, plan agents.
 		}
 	}
 	for _, res := range hookResults {
-		fmt.Printf("  Hook: %s (%s)\n", res.Target, res.Action.String())
+		if res.Detail != "" {
+			fmt.Printf("  Hook: %s %s (%s)\n", res.Target, res.Detail, res.Action.String())
+		} else {
+			fmt.Printf("  Hook: %s (%s)\n", res.Target, res.Action.String())
+		}
 		for _, path := range res.Paths {
 			fmt.Printf("    %s\n", path)
 		}

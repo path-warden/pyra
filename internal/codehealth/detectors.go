@@ -10,5 +10,6 @@ func DefaultDetectors() []Detector {
 	d = append(d, organizationalDetectors()...)
 	d = append(d, coverageDetectors()...)
 	d = append(d, governanceDetectors()...)
+	d = append(d, performanceDetectors()...)
 	return d
 }

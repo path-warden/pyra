@@ -170,3 +170,20 @@ func TestEstimatorThreadSafe(t *testing.T) {
 		<-done
 	}
 }
+
+// TestOfflineEstimatorNeverDownloads proves the offline estimator falls back
+// to the character ratio when the encoding is not cached, without network.
+func TestOfflineEstimatorNeverDownloads(t *testing.T) {
+	t.Setenv("TIKTOKEN_CACHE_DIR", t.TempDir())
+	t.Setenv("DATA_GYM_CACHE_DIR", "")
+	if bpeCached() {
+		t.Fatal("empty cache dir reported as cached")
+	}
+	e := NewOfflineEstimator()
+	if e.Available() {
+		t.Error("offline estimator must not load an uncached encoding")
+	}
+	if got := e.Count("abcdefgh"); got != 2 {
+		t.Errorf("fallback count = %d, want 2", got)
+	}
+}

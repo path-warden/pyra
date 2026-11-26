@@ -29,6 +29,9 @@ func NewOps(eng *Engine, root string) *Ops {
 	return &Ops{eng: eng, root: root}
 }
 
+// Root returns the working root paths are made relative to.
+func (o *Ops) Root() string { return o.root }
+
 // rel returns a repo-relative, slash-cleaned path for use in symbol-ids.
 func (o *Ops) rel(path string) string {
 	abs, err := filepath.Abs(path)
@@ -217,53 +220,17 @@ func (o *Ops) Map(dir, kind, name string, nameContains bool) ([]FileMap, error) 
 		if err != nil {
 			return nil
 		}
-		// Definitions sorted by span ascending (innermost first).
-		var defs []Symbol
-		var refsList []Symbol
-		for _, s := range syms {
-			if s.IsDefinition {
-				defs = append(defs, s)
-			} else {
-				refsList = append(refsList, s)
-			}
-		}
-		sort.SliceStable(defs, func(i, j int) bool {
-			return (defs[i].EndByte - defs[i].StartByte) < (defs[j].EndByte - defs[j].StartByte)
-		})
-		refsByDef := map[int]map[string]bool{}
-		for _, r := range refsList {
-			for di, d := range defs {
-				if r.StartByte >= d.StartByte && r.EndByte <= d.EndByte {
-					if r.Name == d.Name {
-						break // drop self-reference
-					}
-					if refsByDef[di] == nil {
-						refsByDef[di] = map[string]bool{}
-					}
-					refsByDef[di][r.Name] = true
-					break // innermost enclosing def wins
-				}
-			}
-		}
+		all, _, _ := mapFile(syms)
 		var entries []MapEntry
-		for di, d := range defs {
-			if !d.IsDefinition || !kindMatches(kind, d.Kind) || !nameMatches(name, d.Name, nameContains) {
+		for _, e := range all {
+			if !kindMatches(kind, e.Kind) || !nameMatches(name, e.Name, nameContains) {
 				continue
 			}
-			var refs []string
-			for r := range refsByDef[di] {
-				refs = append(refs, r)
-			}
-			sort.Strings(refs)
-			entries = append(entries, MapEntry{
-				ID: d.ID, Kind: d.Kind, Name: d.Name, Parent: d.Parent,
-				Row: d.Line, Signature: d.Signature, References: refs,
-			})
+			entries = append(entries, e)
 		}
 		if len(entries) == 0 {
 			return nil
 		}
-		sort.SliceStable(entries, func(i, j int) bool { return entries[i].Row < entries[j].Row })
 		maps = append(maps, FileMap{File: rel, Entries: entries})
 		return nil
 	})
@@ -440,6 +407,12 @@ func (o *Ops) WalkFiles(ctx context.Context, dir string, fn func(path, rel strin
 		return fmt.Errorf("path %s escapes working root %s", dir, o.root)
 	}
 	ig := newIgnorer(absRoot)
+	// Compare resolved paths against the resolved root, so a root reached
+	// through a symlink (macOS /var → /private/var) keeps its files.
+	realRoot := absRoot
+	if r, err := filepath.EvalSymlinks(absRoot); err == nil {
+		realRoot = r
+	}
 	return filepath.WalkDir(absBase, func(path string, d os.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return nil
@@ -462,7 +435,7 @@ func (o *Ops) WalkFiles(ctx context.Context, dir string, fn func(path, rel strin
 		if e != nil {
 			return nil
 		}
-		rr, e := filepath.Rel(absRoot, real)
+		rr, e := filepath.Rel(realRoot, real)
 		if e != nil || rr == ".." || strings.HasPrefix(rr, ".."+string(filepath.Separator)) {
 			return nil
 		}

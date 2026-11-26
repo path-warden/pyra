@@ -329,3 +329,19 @@ func (m *Model) ApplyCorrection(c Correction) error {
 	}
 	return fmt.Errorf("fact not found")
 }
+
+// CarryForward keeps user-owned state from prev across a regeneration: saved
+// items and every correction record (OKF-1S8PK4X03JRA REQ-406). Corrections are
+// reapplied to the regenerated facts. A correction whose evidence no longer
+// matches stays recorded but is not applied.
+func (m *Model) CarryForward(prev Model) {
+	m.Saved = append([]SavedItem(nil), prev.Saved...)
+	m.Corrections = append([]Correction(nil), prev.Corrections...)
+	m.reapplyCorrections()
+}
+
+func (m *Model) reapplyCorrections() {
+	for _, c := range m.Corrections {
+		_ = m.ApplyCorrection(c)
+	}
+}

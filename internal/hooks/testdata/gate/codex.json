@@ -1,0 +1,21 @@
+[
+  {
+    "hooks": [
+      {
+        "command": "echo post",
+        "type": "command"
+      }
+    ],
+    "matcher": "Bash"
+  },
+  {
+    "hooks": [
+      {
+        "command": "pyra gate .  # pyra-managed",
+        "statusMessage": "Checking Pyra Canon",
+        "type": "command"
+      }
+    ],
+    "matcher": "Edit|Write"
+  }
+]

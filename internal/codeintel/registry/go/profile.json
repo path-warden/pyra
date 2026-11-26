@@ -9,5 +9,18 @@
     "field_identifier",
     "type_identifier",
     "package_identifier"
+  ],
+  "import_strategies": [
+    "go_module"
+  ],
+  "receivers": [
+    [
+      "selector_expression",
+      "operand"
+    ]
+  ],
+  "method_receivers": true,
+  "loops": [
+    "for_statement"
   ]
 }

@@ -18,7 +18,13 @@ import (
 	"github.com/chasedputnam/pyra/internal/safepath"
 )
 
-const SchemaVersion = 1
+// SchemaVersion is the snapshot schema written. Version 2 added edge origin
+// and confidence (OKF-N3GWW3KZRC56 REQ-105).
+const SchemaVersion = 2
+
+// LegacySchemaVersion is the pre-edge-metadata schema, still readable
+// (REQ-106): its snapshots are returned with Legacy set.
+const LegacySchemaVersion = 1
 
 type FileFact struct {
 	Path    string             `json:"path"`
@@ -42,6 +48,10 @@ type EdgeFact struct {
 	From string `json:"from"`
 	To   string `json:"to"`
 	Kind string `json:"kind"`
+	// Origin and Confidence record how the edge was resolved; see
+	// internal/codegraph/edge_constants.go. Legacy snapshots lack them.
+	Origin     string  `json:"origin,omitempty"`
+	Confidence float64 `json:"confidence,omitempty"`
 }
 type Snapshot struct {
 	Schema     int                `json:"schema"`
@@ -56,6 +66,8 @@ type Snapshot struct {
 	Graph      []EdgeFact         `json:"graph,omitempty"`
 	Git        map[string]any     `json:"git,omitempty"`
 	Created    string             `json:"created"`
+	// Legacy is set on read when the snapshot predates edge metadata.
+	Legacy bool `json:"-"`
 }
 type Manifest struct {
 	Schema     int       `json:"schema"`
@@ -161,7 +173,7 @@ func (s *Store) Read(ctx context.Context) (Snapshot, error) {
 	if e = json.Unmarshal(b, &m); e != nil {
 		return Snapshot{}, errors.Join(errors.New("corrupt manifest"), e)
 	}
-	if m.Schema != SchemaVersion || len(m.Segments) != 1 {
+	if (m.Schema != SchemaVersion && m.Schema != LegacySchemaVersion) || len(m.Segments) != 1 {
 		return Snapshot{}, errors.New("unsupported snapshot schema")
 	}
 	seg := m.Segments[0]
@@ -176,9 +188,10 @@ func (s *Store) Read(ctx context.Context) (Snapshot, error) {
 	if e = json.Unmarshal(d, &snap); e != nil {
 		return Snapshot{}, e
 	}
-	if snap.Schema != SchemaVersion {
+	if snap.Schema != m.Schema {
 		return Snapshot{}, errors.New("unsupported snapshot schema")
 	}
+	snap.Legacy = snap.Schema == LegacySchemaVersion
 	return snap, nil
 }
 func (s *Store) Remove() error { s.mu.Lock(); defer s.mu.Unlock(); return os.RemoveAll(s.Dir) }

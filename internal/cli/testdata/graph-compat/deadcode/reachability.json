@@ -1,0 +1,13 @@
+{
+  "entry_points": [
+    "go:app.go#Used@3"
+  ],
+  "reachable": [
+    "go:app.go#Used@3",
+    "go:app.go#helper@5"
+  ],
+  "unreachable": [
+    "go:app.go#orphan@7"
+  ]
+}
+

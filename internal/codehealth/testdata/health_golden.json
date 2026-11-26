@@ -1,0 +1,57 @@
+{
+  "average_health": 6.82,
+  "files": [
+    {
+      "path": "bad.go",
+      "defect": 6,
+      "maintainability": 8,
+      "top_marker": "complex_method",
+      "suggestion": "Extract Helper",
+      "markers": [
+        "brain_method",
+        "bumpy_road",
+        "complex_method",
+        "error_handling",
+        "god_file",
+        "large_method",
+        "nested_complexity"
+      ]
+    },
+    {
+      "path": "svc.py",
+      "defect": 9.25,
+      "maintainability": 9.25,
+      "top_marker": "low_cohesion",
+      "suggestion": "Extract Class",
+      "markers": [
+        "error_handling",
+        "low_cohesion"
+      ]
+    },
+    {
+      "path": "web/a.js",
+      "defect": 9.5,
+      "maintainability": 9.5,
+      "top_marker": "dry_violation",
+      "suggestion": "Extract Shared Helper",
+      "markers": [
+        "dry_violation"
+      ]
+    },
+    {
+      "path": "web/b.js",
+      "defect": 9.5,
+      "maintainability": 9.5,
+      "top_marker": "dry_violation",
+      "suggestion": "Extract Shared Helper",
+      "markers": [
+        "dry_violation"
+      ]
+    },
+    {
+      "path": "good.go",
+      "defect": 10,
+      "maintainability": 10
+    }
+  ]
+}

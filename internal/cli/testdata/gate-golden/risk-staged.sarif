@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "pyra",
+          "version": "golden",
+          "informationUri": "https://github.com/chasedputnam/pyra",
+          "rules": [
+            {
+              "id": "canon-governed-change"
+            },
+            {
+              "id": "change-risk"
+            },
+            {
+              "id": "risk-governance"
+            },
+            {
+              "id": "risk-missing-tests"
+            },
+            {
+              "id": "risk-will-break"
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "canon-governed-change",
+          "level": "warning",
+          "message": {
+            "text": "cache/store.go is governed by OKF-000000000AAA (decision, accepted): Cache"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "cache/store.go"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "change-risk",
+          "level": "warning",
+          "message": {
+            "text": "ranking unavailable (too few commits) — raw 1.7/10 (uncalibrated)"
+          }
+        },
+        {
+          "ruleId": "risk-governance",
+          "level": "warning",
+          "message": {
+            "text": "cache/store.go is governed by OKF-000000000AAA (decision, accepted): Cache"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "cache/store.go"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "risk-missing-tests",
+          "level": "warning",
+          "message": {
+            "text": "cache/store.go changed without a test (expected one of: cache/store_test.go) in the change"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "cache/store.go"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "risk-will-break",
+          "level": "warning",
+          "message": {
+            "text": "cache/store.go is referenced by 1 file(s) outside the change: app/user.go"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "cache/store.go"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

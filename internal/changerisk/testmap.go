@@ -72,6 +72,29 @@ func testCandidates(p string) []string {
 
 func ext(p string) string { return strings.ToLower(path.Ext(p)) }
 
+// Test-gap states reported by TestGap.
+const (
+	TestGapTested   = "tested"
+	TestGapUntested = "untested"
+	TestGapUnknown  = "unknown"
+)
+
+// TestGap classifies whether a source file has a conventional companion test,
+// using the same convention map as the missing_tests directive. exists reports
+// whether a repo-relative path exists. Files that need no separate test (test
+// files themselves, in-file-test languages, config) are unknown.
+func TestGap(p string, exists func(string) bool) string {
+	if !isSourceNeedingTest(p) {
+		return TestGapUnknown
+	}
+	for _, c := range testCandidates(p) {
+		if exists(c) {
+			return TestGapTested
+		}
+	}
+	return TestGapUntested
+}
+
 func containsAny(s string, subs ...string) bool {
 	for _, sub := range subs {
 		if strings.Contains(s, sub) {

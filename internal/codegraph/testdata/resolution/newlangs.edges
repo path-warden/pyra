@@ -1,0 +1,31 @@
+c:src/main.c#main@4 -> c:include/util.h#point_t@4 type_use import_resolved 0.90
+c:src/main.c#main@4 -> c:src/main.c#SQ@3 calls same_file 0.75
+c:src/main.c#main@4 -> c:src/other.c#helper@1 calls name_ambiguous 0.30
+c:src/main.c#main@4 -> c:src/util.c#helper@2 calls import_resolved 0.90
+c:src/main.c#main@4 -> kotlin:kt/src/main/kotlin/com/acme/app/App.kt#helper@24 calls name_ambiguous 0.30
+cpp:cpp/server.cpp#start@4 -> cpp:cpp/server.hpp#Server@4 type_use import_resolved 0.90
+cpp:cpp/server.cpp#start@4 -> cpp:cpp/server.hpp#handle@6 calls receiver_typed 0.85
+cpp:cpp/server.cpp#start@4 -> cpp:cpp/store.hpp#handle@2 calls name_ambiguous 0.30
+cpp:cpp/server.cpp#start@4 -> cpp:cpp/store.hpp#put@1 calls receiver_typed 0.85
+cpp:cpp/server.cpp#start@4 -> cpp:cpp/store.hpp#put@2 calls name_ambiguous 0.30
+cpp:cpp/server.hpp#Server@4 -> cpp:cpp/server.hpp#Base@3 extends same_file 0.75
+cpp:cpp/server.hpp#Server@4 -> cpp:cpp/store.hpp#Store@1 type_use same_package 0.65
+cpp:cpp/server.hpp#Server@4 -> kotlin:kt/src/main/kotlin/com/acme/app/App.kt#Base@6 extends name_ambiguous 0.30
+cpp:cpp/server.hpp#handle@6 -> cpp:cpp/server.hpp#run@3 calls same_file 0.75
+cpp:cpp/server.hpp#handle@6 -> kotlin:kt/src/main/kotlin/com/acme/app/App.kt#run@15 calls name_ambiguous 0.30
+kotlin:kt/src/main/kotlin/com/acme/app/App.kt#App@12 -> cpp:cpp/server.hpp#Base@3 extends name_ambiguous 0.30
+kotlin:kt/src/main/kotlin/com/acme/app/App.kt#App@12 -> kotlin:kt/src/main/kotlin/com/acme/app/App.kt#Base@6 extends same_file 0.75
+kotlin:kt/src/main/kotlin/com/acme/app/App.kt#App@12 -> kotlin:kt/src/main/kotlin/com/acme/app/App.kt#Named@8 implements same_file 0.75
+kotlin:kt/src/main/kotlin/com/acme/app/App.kt#App@12 -> kotlin:kt/src/main/kotlin/com/acme/core/Repo.kt#Repo@3 type_use import_resolved 0.90
+kotlin:kt/src/main/kotlin/com/acme/app/App.kt#run@15 -> c:src/other.c#helper@1 calls name_ambiguous 0.30
+kotlin:kt/src/main/kotlin/com/acme/app/App.kt#run@15 -> c:src/util.c#helper@2 calls name_ambiguous 0.30
+kotlin:kt/src/main/kotlin/com/acme/app/App.kt#run@15 -> kotlin:kt/src/main/kotlin/com/acme/app/App.kt#helper@24 calls same_file 0.75
+kotlin:kt/src/main/kotlin/com/acme/app/App.kt#run@15 -> kotlin:kt/src/main/kotlin/com/acme/app/App.kt#name@13 calls receiver_typed 0.85
+kotlin:kt/src/main/kotlin/com/acme/app/App.kt#run@15 -> kotlin:kt/src/main/kotlin/com/acme/app/App.kt#name@9 calls name_ambiguous 0.30
+kotlin:kt/src/main/kotlin/com/acme/app/App.kt#run@15 -> kotlin:kt/src/main/kotlin/com/acme/core/Repo.kt#Repo@3 calls import_resolved 0.90
+kotlin:kt/src/main/kotlin/com/acme/app/App.kt#run@15 -> kotlin:kt/src/main/kotlin/com/acme/core/Repo.kt#save@4 calls receiver_typed 0.85
+kotlin:kt/src/main/kotlin/com/acme/app/App.kt#run@15 -> kotlin:kt/src/main/kotlin/com/acme/other/Cache.kt#save@4 calls name_ambiguous 0.30
+external external:c:stdio.h
+external external:c:util.h
+external external:c:vector
+external external:maven:kotlinx.coroutines

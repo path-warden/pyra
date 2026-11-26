@@ -673,7 +673,12 @@ func TestE2EInitAgentSetup(t *testing.T) {
 		t.Fatal(err)
 	}
 	generated := mcpConfig.MCPServers["pyra"]
-	if generated.Command != "pyra" || len(generated.Args) != 3 || generated.Args[1] != storeDir {
+	// init canonicalizes the store root (for example macOS /var → /private/var).
+	canonicalStore, err := filepath.EvalSymlinks(storeDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if generated.Command != "pyra" || len(generated.Args) != 3 || generated.Args[1] != canonicalStore {
 		t.Fatalf("unexpected generated MCP command: %#v", generated)
 	}
 

@@ -61,6 +61,12 @@ func (k kiroCLIInstaller) selectAgent(ctx Context) (path string, ambiguous bool,
 }
 
 func (k kiroCLIInstaller) Install(ctx Context) (Result, error) {
+	if ctx.Crew && ctx.KiroAgent != "" {
+		return Result{}, fmt.Errorf("--crew and --kiro-agent cannot be used together")
+	}
+	if ctx.Crew {
+		return k.installAll(ctx)
+	}
 	path, ambiguous, err := k.selectAgent(ctx)
 	if err != nil {
 		return Result{}, err
@@ -71,7 +77,10 @@ func (k kiroCLIInstaller) Install(ctx Context) (Result, error) {
 			Detail: "multiple agent configs in .kiro/agents; select one with --kiro-agent <name>",
 		}, nil
 	}
+	return k.installOne(ctx, path)
+}
 
+func (k kiroCLIInstaller) installOne(_ Context, path string) (Result, error) {
 	_, existed := readFileOK(path)
 	obj, err := readJSONObject(path)
 	if err != nil {
@@ -89,11 +98,9 @@ func (k kiroCLIInstaller) Install(ctx Context) (Result, error) {
 	ptu = append(ptu, pyraCLIEntry())
 	hooksObj["postToolUse"] = ptu
 	obj["hooks"] = hooksObj
-	// A freshly created agent config needs a name (the filename stem).
 	if _, ok := obj["name"]; !ok {
 		obj["name"] = strings.TrimSuffix(filepath.Base(path), ".json")
 	}
-
 	if err := writeJSONObject(path, obj); err != nil {
 		return Result{}, err
 	}
@@ -102,6 +109,27 @@ func (k kiroCLIInstaller) Install(ctx Context) (Result, error) {
 		action = ActionCreated
 	}
 	return Result{Target: TargetKiroCLI, Action: action, Paths: []string{path}}, nil
+}
+
+func (k kiroCLIInstaller) installAll(ctx Context) (Result, error) {
+	agents := k.listAgents(ctx)
+	if len(agents) == 0 {
+		// No agents exist; create pyra.json (same as zero-agent behavior).
+		path := filepath.Join(k.agentsDir(ctx), "pyra.json")
+		return k.installOne(ctx, path)
+	}
+	res := Result{Target: TargetKiroCLI, Action: ActionUnchanged}
+	for _, path := range agents {
+		r, err := k.installOne(ctx, path)
+		if err != nil {
+			return Result{}, err
+		}
+		res.Paths = append(res.Paths, r.Paths...)
+		if r.Action == ActionCreated || r.Action == ActionUpdated {
+			res.Action = ActionUpdated
+		}
+	}
+	return res, nil
 }
 
 func (k kiroCLIInstaller) Uninstall(ctx Context) (Result, error) {
@@ -115,18 +143,13 @@ func (k kiroCLIInstaller) Uninstall(ctx Context) (Result, error) {
 		if err != nil {
 			return Result{}, fmt.Errorf("%s: %w", path, err)
 		}
-		before, err := arrayField(hooksObj, "postToolUse")
+		// Gate (postToolUse) and context (agentSpawn, preToolUse) entries.
+		changed, err := removeManagedEvents(hooksObj, []string{"postToolUse", "agentSpawn", "preToolUse"}, flatCommands, path)
 		if err != nil {
-			return Result{}, fmt.Errorf("%s: hooks.%w", path, err)
+			return Result{}, err
 		}
-		after := filterOutPyraCLI(before)
-		if len(after) == len(before) {
+		if !changed {
 			continue
-		}
-		if len(after) == 0 {
-			delete(hooksObj, "postToolUse")
-		} else {
-			hooksObj["postToolUse"] = after
 		}
 		if len(hooksObj) == 0 {
 			delete(obj, "hooks")

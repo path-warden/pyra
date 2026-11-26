@@ -1,0 +1,10 @@
+[
+  {
+    "command": "echo post",
+    "matcher": "shell"
+  },
+  {
+    "command": "pyra gate  # pyra-managed",
+    "matcher": "fs_write"
+  }
+]

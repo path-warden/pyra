@@ -10,6 +10,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+
+	"github.com/chasedputnam/pyra/internal/codeintel"
 )
 
 // Operation is the tagged operation requested from a Repository.
@@ -145,28 +147,44 @@ type QueryRequest struct {
 	Mode      string    `json:"mode,omitempty"`
 	Text      string    `json:"text,omitempty"`
 	Targets   []string  `json:"targets,omitempty"`
-	Page      Page      `json:"page,omitempty"`
-	Limits    Limits    `json:"limits,omitempty"`
+	// Selector chooses the change for change-risk modes; nil parses Text with
+	// the `pyra risk` argument syntax.
+	Selector *ChangeSelector `json:"selector,omitempty"`
+	// From and To name the endpoints of a dependency-path query; empty values
+	// fall back to the first two fields of Text.
+	From string `json:"from,omitempty"`
+	To   string `json:"to,omitempty"`
+	// MinConfidence is the edge-confidence floor for graph traversals
+	// (blast radius, dependency path, flows); nil applies the default.
+	MinConfidence *float64 `json:"min_confidence,omitempty"`
+	Page          Page     `json:"page,omitempty"`
+	Limits        Limits   `json:"limits,omitempty"`
 }
 
 type QueryResult struct {
-	Operation  Operation   `json:"operation"`
-	Items      []QueryItem `json:"items,omitempty"`
-	Page       PageInfo    `json:"page"`
-	Provenance Provenance  `json:"provenance"`
-	Warnings   []string    `json:"warnings,omitempty"`
+	Operation Operation   `json:"operation"`
+	Items     []QueryItem `json:"items,omitempty"`
+	// Data carries the structured engine result for analyzer-backed modes
+	// (change risk, target risk, blast radius, dependency path, flows).
+	Data       json.RawMessage `json:"data,omitempty"`
+	Page       PageInfo        `json:"page"`
+	Provenance Provenance      `json:"provenance"`
+	Warnings   []string        `json:"warnings,omitempty"`
 }
 
 type QueryItem struct {
-	ID        string         `json:"id"`
-	Title     string         `json:"title,omitempty"`
-	Summary   string         `json:"summary,omitempty"`
-	Score     float64        `json:"score,omitempty"`
-	Path      string         `json:"path,omitempty"`
-	Symbol    string         `json:"symbol,omitempty"`
-	Authority AuthorityLabel `json:"authority"`
-	Freshness Freshness      `json:"freshness"`
-	Evidence  []Evidence     `json:"evidence,omitempty"`
+	ID      string  `json:"id"`
+	Title   string  `json:"title,omitempty"`
+	Summary string  `json:"summary,omitempty"`
+	Score   float64 `json:"score,omitempty"`
+	Path    string  `json:"path,omitempty"`
+	Symbol  string  `json:"symbol,omitempty"`
+	// Repository names the originating repository; workspace-capable tools
+	// always set it (OKF-9S2QKMXCJ897 REQ-503).
+	Repository string         `json:"repository,omitempty"`
+	Authority  AuthorityLabel `json:"authority"`
+	Freshness  Freshness      `json:"freshness"`
+	Evidence   []Evidence     `json:"evidence,omitempty"`
 }
 
 type MutateRequest struct {
@@ -200,6 +218,12 @@ type StatusResult struct {
 	Providers  []string   `json:"providers,omitempty"`
 	Provenance Provenance `json:"provenance"`
 	Warnings   []string   `json:"warnings,omitempty"`
+	// Languages reports each source language present with its coverage tier
+	// and file count; set when Detail is requested (OKF-N3GWW3KZRC56 REQ-504).
+	Languages []codeintel.LanguageCoverage `json:"languages,omitempty"`
+	// Diagnostics lists problems in the manifests import resolution reads
+	// (tsconfig, package.json workspaces, go.mod, compile_commands.json).
+	Diagnostics []string `json:"diagnostics,omitempty"`
 }
 
 type Counts struct {

@@ -1,0 +1,6 @@
+pyra dead-code — 3 candidate(s), 6 lines of cleanup impact
+  impact  tier     file                                     symbol
+       3  medium   src/util.rs                              new
+       2  high     main.py                                  _orphan
+       1  high     app/other.go                             unusedHelper
+

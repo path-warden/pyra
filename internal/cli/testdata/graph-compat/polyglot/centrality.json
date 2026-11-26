@@ -1,0 +1,87 @@
+{
+  "centrality": [
+    {
+      "id": "typescript:lib/math.ts#add@1",
+      "score": 0.045183590040082926
+    },
+    {
+      "id": "typescript:other/math2.ts#add@1",
+      "score": 0.045183590040082926
+    },
+    {
+      "id": "go:app/app.go#local@17",
+      "score": 0.04049732072963734
+    },
+    {
+      "id": "rust:src/util.rs#handle@10",
+      "score": 0.03708913122546145
+    },
+    {
+      "id": "go:cache/cache.go#Get@5",
+      "score": 0.03197684696919763
+    },
+    {
+      "id": "go:store/store.go#Get@7",
+      "score": 0.03197684696919763
+    },
+    {
+      "id": "python:pkg/admin.py#validate@5",
+      "score": 0.03146562903421575
+    },
+    {
+      "id": "python:pkg/models.py#validate@5",
+      "score": 0.03146562903421575
+    },
+    {
+      "id": "javascript:packages/util/src/index.js#fmt@1",
+      "score": 0.02856865746502174
+    },
+    {
+      "id": "javascript:web/legacy.js#fmt@1",
+      "score": 0.02856865746502174
+    },
+    {
+      "id": "java:src/main/java/com/acme/core/Repo.java#save@4",
+      "score": 0.0268645627129338
+    },
+    {
+      "id": "java:src/main/java/com/acme/other/Cache.java#save@4",
+      "score": 0.0268645627129338
+    },
+    {
+      "id": "python:pkg/admin.py#save@2",
+      "score": 0.0268645627129338
+    },
+    {
+      "id": "python:pkg/models.py#save@2",
+      "score": 0.0268645627129338
+    },
+    {
+      "id": "typescript:lib/math.ts#sum@6",
+      "score": 0.02572849954487517
+    },
+    {
+      "id": "go:cache/cache.go#Helper@7",
+      "score": 0.023456373208757916
+    },
+    {
+      "id": "go:store/store.go#New@5",
+      "score": 0.023456373208757916
+    },
+    {
+      "id": "java:src/main/java/com/acme/core/Repo.java#Repo@3",
+      "score": 0.023456373208757916
+    },
+    {
+      "id": "python:pkg/models.py#User@1",
+      "score": 0.023456373208757916
+    },
+    {
+      "id": "go:app/app.go#Run@8",
+      "score": 0.020048183704582032
+    }
+  ],
+  "total": 40,
+  "truncated": false
+}
+

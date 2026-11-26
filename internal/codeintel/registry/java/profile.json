@@ -1,5 +1,51 @@
 {
-  "function_kinds": ["method_declaration", "constructor_declaration"],
-  "containers": [["class_declaration", "name"], ["interface_declaration", "name"], ["enum_declaration", "name"]],
-  "identifier_kinds": ["identifier", "type_identifier"]
+  "function_kinds": [
+    "method_declaration",
+    "constructor_declaration"
+  ],
+  "containers": [
+    [
+      "class_declaration",
+      "name"
+    ],
+    [
+      "interface_declaration",
+      "name"
+    ],
+    [
+      "enum_declaration",
+      "name"
+    ]
+  ],
+  "identifier_kinds": [
+    "identifier",
+    "type_identifier"
+  ],
+  "import_strategies": [
+    "jvm_package_dir"
+  ],
+  "receivers": [
+    [
+      "method_invocation",
+      "object"
+    ],
+    [
+      "field_access",
+      "object"
+    ]
+  ],
+  "self_names": [
+    "this"
+  ],
+  "method_receivers": true,
+  "implicit_this": true,
+  "loops": [
+    "for_statement",
+    "enhanced_for_statement",
+    "while_statement",
+    "do_statement"
+  ],
+  "loop_callbacks": [
+    "forEach"
+  ]
 }

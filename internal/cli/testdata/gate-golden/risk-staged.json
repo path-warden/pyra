@@ -1,0 +1,36 @@
+{
+  "issues": [
+    {
+      "severity": "warning",
+      "code": "canon-governed-change",
+      "message": "cache/store.go is governed by OKF-000000000AAA (decision, accepted): Cache",
+      "path": "cache/store.go"
+    },
+    {
+      "severity": "warning",
+      "code": "change-risk",
+      "message": "ranking unavailable (too few commits) — raw 1.7/10 (uncalibrated)"
+    },
+    {
+      "severity": "warning",
+      "code": "risk-governance",
+      "message": "cache/store.go is governed by OKF-000000000AAA (decision, accepted): Cache",
+      "path": "cache/store.go"
+    },
+    {
+      "severity": "warning",
+      "code": "risk-missing-tests",
+      "message": "cache/store.go changed without a test (expected one of: cache/store_test.go) in the change",
+      "path": "cache/store.go"
+    },
+    {
+      "severity": "warning",
+      "code": "risk-will-break",
+      "message": "cache/store.go is referenced by 1 file(s) outside the change: app/user.go",
+      "path": "cache/store.go"
+    }
+  ],
+  "blocking": 0,
+  "advisory": 5,
+  "artifact_count": 1
+}

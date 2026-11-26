@@ -22,6 +22,7 @@ type compiledQueries struct {
 	tags    *gts.Query
 	locals  *gts.Query // nil if absent or refused
 	imports *gts.Query // nil if absent or refused
+	types   *gts.Query // nil if absent or refused
 }
 
 // NewEngine builds an engine over the given registry (nil = DefaultRegistry).
@@ -43,11 +44,16 @@ type parsed struct {
 
 // parseFile reads and parses a file once. rel is the path used in symbol-ids.
 func (e *Engine) parseFile(path, rel string) (*parsed, error) {
-	lang, err := e.reg.ForFile(path)
-	if err != nil {
+	// Resolve the language by name first so unsupported files are rejected
+	// without being read; ".h" headers additionally need their content.
+	if _, err := e.reg.ForFile(path); err != nil {
 		return nil, err
 	}
 	src, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	lang, err := e.reg.ForSource(path, src)
 	if err != nil {
 		return nil, err
 	}
@@ -78,6 +84,7 @@ func (e *Engine) compiled(lang *Language) (*compiledQueries, error) {
 	cq := &compiledQueries{tags: tags}
 	cq.locals = compileOptional(lang.Locals, lang.Grammar)
 	cq.imports = compileOptional(lang.Imports, lang.Grammar)
+	cq.types = compileOptional(lang.Types, lang.Grammar)
 	e.queries[lang.Name] = cq
 	return cq, nil
 }
@@ -213,7 +220,10 @@ func (e *Engine) extractFrom(p *parsed) []Symbol {
 			if parent := nearestContainer(anchor, lang, src); parent != "" {
 				sym.Parent = &parent
 			}
+		} else {
+			sym.recv, sym.nameField = receiverOf(nn, lang, src)
 		}
+		sym.nameByte = int(nn.StartByte())
 		out = append(out, sym)
 	}
 	return dedupeSymbols(out)
@@ -247,7 +257,7 @@ func nearestContainer(node *gts.Node, lang *Language, src []byte) string {
 		t := n.Type(lang.Grammar)
 		for _, c := range lang.Profile.Containers {
 			if c.Kind == t {
-				field := n.ChildByFieldName(c.Field, lang.Grammar)
+				field := childByField(n, c.Field, lang)
 				if field != nil {
 					name := field.Text(src)
 					if i := strings.IndexByte(name, '<'); i >= 0 {
@@ -331,4 +341,53 @@ func contains(ss []string, v string) bool {
 		}
 	}
 	return false
+}
+
+// childByField returns n's child for a profile field spec: a grammar field
+// name, "@0" for the first named child, or "@<kind>" for the first named child
+// of that node kind (for grammars, such as Kotlin's, that declare no fields).
+func childByField(n *gts.Node, field string, lang *Language) *gts.Node {
+	if !strings.HasPrefix(field, "@") {
+		return n.ChildByFieldName(field, lang.Grammar)
+	}
+	want := field[1:]
+	for i := 0; i < n.NamedChildCount(); i++ {
+		c := n.NamedChild(i)
+		if want == "0" || c.Type(lang.Grammar) == want {
+			return c
+		}
+	}
+	return nil
+}
+
+// receiverOf returns the receiver text of a member reference (the operand of
+// `recv.name`, `recv->name`, `recv::name`) per the profile's receiver specs,
+// and the grammar field the name node occupies in its parent. The name node's
+// parent and grandparent are checked; a receiver that contains the name node
+// is ignored.
+func receiverOf(nn *gts.Node, lang *Language, src []byte) (recv, field string) {
+	parent := nn.Parent()
+	if parent == nil {
+		return "", ""
+	}
+	for i := 0; i < parent.ChildCount(); i++ {
+		if c := parent.Child(i); c.StartByte() == nn.StartByte() && c.EndByte() == nn.EndByte() {
+			field = parent.FieldNameForChild(i, lang.Grammar)
+			break
+		}
+	}
+	for n, depth := parent, 0; n != nil && depth < 2; n, depth = n.Parent(), depth+1 {
+		t := n.Type(lang.Grammar)
+		for _, rf := range lang.Profile.Receivers {
+			if rf.Kind != t {
+				continue
+			}
+			r := childByField(n, rf.Field, lang)
+			if r == nil || (r.StartByte() <= nn.StartByte() && r.EndByte() >= nn.EndByte()) {
+				continue
+			}
+			return strings.Join(strings.Fields(r.Text(src)), ""), field
+		}
+	}
+	return "", field
 }

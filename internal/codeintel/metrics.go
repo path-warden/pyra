@@ -77,7 +77,9 @@ func computeFuncMetrics(fn *gts.Node, p *parsed, prof metricsProfile) FuncMetric
 	g := p.lang.Grammar
 	pos := fn.StartPoint()
 	name := ""
-	if nn := fn.ChildByFieldName("name", g); nn != nil {
+	if prof.funcName != nil {
+		name = prof.funcName(fn, p)
+	} else if nn := fn.ChildByFieldName("name", g); nn != nil {
 		name = nn.Text(p.src)
 	}
 	m := FuncMetrics{
@@ -143,10 +145,15 @@ func walkFuncBody(n *gts.Node, p *parsed, prof metricsProfile, funcKinds map[str
 
 // paramStats counts parameters and primitive-typed parameters.
 func paramStats(fn *gts.Node, p *parsed, prof metricsProfile) (count, primitive int) {
-	if prof.paramsField == "" {
+	if prof.paramsField == "" && prof.paramsOf == nil {
 		return 0, 0
 	}
-	params := fn.ChildByFieldName(prof.paramsField, p.lang.Grammar)
+	var params *gts.Node
+	if prof.paramsOf != nil {
+		params = prof.paramsOf(fn, p)
+	} else {
+		params = childByField(fn, prof.paramsField, p.lang)
+	}
 	if params == nil {
 		return 0, 0
 	}

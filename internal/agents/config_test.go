@@ -31,12 +31,12 @@ func decodeObjectT(t *testing.T, raw []byte) map[string]any {
 }
 
 func TestBuildPlanStrictJSONAndMultiAgent(t *testing.T) {
-	root := t.TempDir()
+	root := canonicalTempDir(t)
 	existing := `{"other":{"command":"keep"},"mcpServers":{"existing":{"command":"other"}}}`
 	if err := os.WriteFile(filepath.Join(root, ".mcp.json"), []byte(existing), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	plan, err := BuildPlan(root, []ID{Pi, Claude, Kiro})
+	plan, err := BuildPlan(BuildOptions{StoreRoot: root, Selected: []ID{Pi, Claude, Kiro}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +79,7 @@ func TestBuildPlanPiPreservesSimilarlyPrefixedPackages(t *testing.T) {
 	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	plan, err := BuildPlan(root, []ID{Pi})
+	plan, err := BuildPlan(BuildOptions{StoreRoot: root, Selected: []ID{Pi}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +95,7 @@ func TestBuildPlanRejectsNonOwnedPyraCollision(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, ".mcp.json"), []byte(`{"mcpServers":{"pyra":{"command":"not-pyra"}}}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := BuildPlan(root, []ID{Claude}); err == nil || !strings.Contains(err.Error(), ".mcp.json") {
+	if _, err := BuildPlan(BuildOptions{StoreRoot: root, Selected: []ID{Claude}}); err == nil || !strings.Contains(err.Error(), ".mcp.json") {
 		t.Fatalf("expected path-specific collision error, got %v", err)
 	}
 }
@@ -106,7 +106,7 @@ func TestBuildPlanOpenCodeJSONC(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "opencode.jsonc"), raw, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := BuildPlan(root, []ID{OpenCode}); err == nil || !strings.Contains(err.Error(), "manual configuration") {
+	if _, err := BuildPlan(BuildOptions{StoreRoot: root, Selected: []ID{OpenCode}}); err == nil || !strings.Contains(err.Error(), "manual configuration") {
 		t.Fatalf("expected comment-preserving manual configuration error, got %v", err)
 	}
 	unchanged, err := os.ReadFile(filepath.Join(root, "opencode.jsonc"))
@@ -125,7 +125,7 @@ func TestBuildPlanOpenCodeAmbiguousAndMalformed(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := BuildPlan(root, []ID{OpenCode}); err == nil || !strings.Contains(err.Error(), "both") {
+	if _, err := BuildPlan(BuildOptions{StoreRoot: root, Selected: []ID{OpenCode}}); err == nil || !strings.Contains(err.Error(), "both") {
 		t.Fatalf("expected ambiguity error, got %v", err)
 	}
 	if err := os.Remove(filepath.Join(root, "opencode.json")); err != nil {
@@ -134,7 +134,7 @@ func TestBuildPlanOpenCodeAmbiguousAndMalformed(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "opencode.jsonc"), []byte("{"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := BuildPlan(root, []ID{OpenCode}); err == nil || !strings.Contains(err.Error(), "opencode.jsonc") {
+	if _, err := BuildPlan(BuildOptions{StoreRoot: root, Selected: []ID{OpenCode}}); err == nil || !strings.Contains(err.Error(), "opencode.jsonc") {
 		t.Fatalf("expected malformed JSONC error, got %v", err)
 	}
 }
@@ -148,7 +148,7 @@ func TestBuildPlanCodexTOMLPreservesCommentsAndIsIdempotent(t *testing.T) {
 	if err := os.WriteFile(path, []byte("# preserve me\nmodel = \"gpt\"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	plan, err := BuildPlan(root, []ID{Codex})
+	plan, err := BuildPlan(BuildOptions{StoreRoot: root, Selected: []ID{Codex}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -163,7 +163,7 @@ func TestBuildPlanCodexTOMLPreservesCommentsAndIsIdempotent(t *testing.T) {
 	if err := os.WriteFile(path, first.Bytes, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	secondPlan, err := BuildPlan(root, []ID{Codex})
+	secondPlan, err := BuildPlan(BuildOptions{StoreRoot: root, Selected: []ID{Codex}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -189,7 +189,7 @@ func TestBuildPlanCodexRejectsInvalidOrUnowned(t *testing.T) {
 			if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := BuildPlan(root, []ID{Codex}); err == nil || !strings.Contains(err.Error(), "config.toml") {
+			if _, err := BuildPlan(BuildOptions{StoreRoot: root, Selected: []ID{Codex}}); err == nil || !strings.Contains(err.Error(), "config.toml") {
 				t.Fatalf("expected path-specific error, got %v", err)
 			}
 		})
@@ -198,7 +198,7 @@ func TestBuildPlanCodexRejectsInvalidOrUnowned(t *testing.T) {
 
 func TestBuildPlanStableOrderAndApply(t *testing.T) {
 	root := t.TempDir()
-	plan, err := BuildPlan(root, []ID{Kiro, Pi, OpenCode, Codex, Claude})
+	plan, err := BuildPlan(BuildOptions{StoreRoot: root, Selected: []ID{Kiro, Pi, OpenCode, Codex, Claude}})
 	if err != nil {
 		t.Fatal(err)
 	}

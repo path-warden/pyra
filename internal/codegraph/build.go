@@ -15,23 +15,29 @@ func Build(ops *codeintel.Ops, roots []string, opts Options) (*Graph, error) {
 		dirs = []string{opts.Scope}
 	}
 
-	// Gather file maps deterministically (sorted by file, deduped across roots).
-	var fileMaps []codeintel.FileMap
+	// Gather file facts deterministically (sorted by file, deduped across
+	// roots). Their entries are exactly the Map entries the graph was always
+	// built from; the extra resolution inputs only feed pass 3.
+	var facts []codeintel.FileFacts
 	seenFile := map[string]bool{}
 	for _, d := range dirs {
-		fms, err := ops.Map(d, "", "", false)
+		ffs, err := ops.Facts(d)
 		if err != nil {
 			continue // other roots proceed (REQ-704 / REQ-106)
 		}
-		for _, fm := range fms {
-			if seenFile[fm.File] {
+		for _, ff := range ffs {
+			if seenFile[ff.File] {
 				continue
 			}
-			seenFile[fm.File] = true
-			fileMaps = append(fileMaps, fm)
+			seenFile[ff.File] = true
+			facts = append(facts, ff)
 		}
 	}
-	sort.SliceStable(fileMaps, func(i, j int) bool { return fileMaps[i].File < fileMaps[j].File })
+	sort.SliceStable(facts, func(i, j int) bool { return facts[i].File < facts[j].File })
+	fileMaps := make([]codeintel.FileMap, len(facts))
+	for i, ff := range facts {
+		fileMaps[i] = codeintel.FileMap{File: ff.File, Entries: ff.Entries}
+	}
 
 	g := &Graph{
 		Symbols:   map[string]*SymbolNode{},
@@ -136,6 +142,11 @@ func Build(ops *codeintel.Ops, roots []string, opts Options) (*Graph, error) {
 	for f := range g.Files {
 		sort.Strings(g.Files[f])
 	}
+
+	// Pass 3: label every Out target with kind, origin, and confidence, and
+	// add external package nodes (OKF-N3GWW3KZRC56). Out is final here and is
+	// never modified.
+	resolveEdges(g, ops.Root(), facts, nameIndex)
 
 	return g, nil
 }

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,12 +17,14 @@ import (
 	"github.com/chasedputnam/pyra/internal/compress"
 	"github.com/chasedputnam/pyra/internal/config"
 	"github.com/chasedputnam/pyra/internal/gitint"
+	"github.com/chasedputnam/pyra/internal/healthsession"
 	"github.com/chasedputnam/pyra/internal/intelligence"
 	"github.com/chasedputnam/pyra/internal/scale"
 	"github.com/chasedputnam/pyra/internal/search"
 	"github.com/chasedputnam/pyra/internal/store"
 	"github.com/chasedputnam/pyra/internal/tokens"
 	"github.com/chasedputnam/pyra/internal/validate"
+	"github.com/chasedputnam/pyra/internal/workspace"
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
 )
@@ -34,6 +37,14 @@ type ServerOptions struct {
 	// Repository enables the curated, authority-neutral intelligence tools.
 	// When nil the historical bundle tools remain the complete registry.
 	Repository intelligence.Repository
+	// OpenRepository opens a workspace member's intelligence backend for
+	// tools called with `repo` (nil: intelligence.NewRepository).
+	OpenRepository workspace.Opener
+	// ToolProfile overrides the configured mcp.tools.profile (`pyra serve
+	// --tools`): default, lean, or all (OKF-6XT62SP2VB99 REQ-503).
+	ToolProfile string
+	// Warnings receives tool-surface configuration warnings (nil: stderr).
+	Warnings io.Writer
 }
 
 // Server is an MCP server for OKF bundles.
@@ -45,16 +56,21 @@ type Server struct {
 	searchMu       sync.RWMutex
 	mcpServer      *server.MCPServer
 	stats          *CompressionStats
+	estimator      *tokens.Estimator
 	repository     intelligence.Repository
+	openRepository workspace.Opener
 
 	store *store.Store
 	code  *codeintel.Ops
 	git   *gitint.History
 
-	graph      *codegraph.Graph
-	graphOnce  sync.Once
-	health     *codehealth.Report
-	healthOnce sync.Once
+	graph     *codegraph.Graph
+	graphOnce sync.Once
+	health    *codehealth.Report
+	healthMu  sync.Mutex
+	session   *healthsession.Session
+	// sessionKey is the healthsession.StateKey the session was built from.
+	sessionKey string
 }
 
 // NewServer creates a new MCP server.
@@ -80,7 +96,12 @@ func NewServer(opts ServerOptions) (*Server, error) {
 		maxResultChars: maxResultChars,
 		search:         bundleSearch,
 		stats:          NewCompressionStats(),
+		estimator:      tokens.NewOfflineEstimator(),
 		repository:     opts.Repository,
+		openRepository: opts.OpenRepository,
+	}
+	if s.openRepository == nil {
+		s.openRepository = func(root string) (intelligence.Repository, error) { return intelligence.NewRepository(root) }
 	}
 
 	// Load the unified store for authority-aware (Canon) tools. A failure here is
@@ -110,6 +131,7 @@ func NewServer(opts ServerOptions) (*Server, error) {
 		s.registerIntelligenceTools()
 	}
 	s.registerDeadCodeTools()
+	s.applyToolSurface(opts)
 
 	return s, nil
 }
@@ -124,6 +146,32 @@ func (s *Server) HasTool(name string) bool {
 	return s != nil && s.mcpServer != nil && s.mcpServer.GetTool(name) != nil
 }
 
+// CallTool invokes a registered tool in process and returns its text result;
+// used by cross-face equivalence tests.
+func (s *Server) CallTool(ctx context.Context, name string, args map[string]any) (string, error) {
+	tool := s.mcpServer.GetTool(name)
+	if tool == nil {
+		return "", fmt.Errorf("tool %s is not registered", name)
+	}
+	req := mcp.CallToolRequest{}
+	req.Params.Name = name
+	req.Params.Arguments = args
+	res, err := tool.Handler(ctx, req)
+	if err != nil {
+		return "", err
+	}
+	var b strings.Builder
+	for _, c := range res.Content {
+		if tc, ok := c.(mcp.TextContent); ok {
+			b.WriteString(tc.Text)
+		}
+	}
+	if res.IsError {
+		return b.String(), fmt.Errorf("%s", b.String())
+	}
+	return b.String(), nil
+}
+
 // Close closes the server and its resources.
 func (s *Server) Close() error {
 	s.searchMu.Lock()
@@ -131,6 +179,11 @@ func (s *Server) Close() error {
 	if s.store != nil {
 		_ = s.store.Close()
 	}
+	s.healthMu.Lock()
+	if s.session != nil {
+		s.session.Close()
+	}
+	s.healthMu.Unlock()
 	return s.search.Close()
 }
 
@@ -200,6 +253,7 @@ func (s *Server) registerTools() {
 		mcp.WithBoolean("include_neighbors", mcp.Description("Include linked concepts (default: true)")),
 		mcp.WithNumber("depth", mcp.Description("Neighbor traversal depth (default: 1, max: 2)")),
 		mcp.WithString("compression", mcp.Description("Compression level: none, light, medium, aggressive (default: light)")),
+		mcp.WithString("scope", mcp.Description("File path, directory, or symbol-id pattern to bias retrieval toward governing Canon. Influences ranking, not filtering.")),
 	), s.handleGetContext)
 
 	s.mcpServer.AddTool(mcp.NewTool("compression_stats",

@@ -61,8 +61,8 @@ func TestAnalyze_FullRosterSeededUnhealthyFile(t *testing.T) {
 			t.Errorf("good.go should be 10.0, got %v", f.Defect)
 		}
 	}
-	// Performance dimension is present-but-empty everywhere.
+	// bad.go has no loop sinks, so its performance dimension stays at 10.0.
 	if bad.Performance != 10.0 {
-		t.Errorf("performance should be 10.0 (no detectors), got %v", bad.Performance)
+		t.Errorf("performance should be 10.0 (no performance findings), got %v", bad.Performance)
 	}
 }

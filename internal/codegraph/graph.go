@@ -21,6 +21,28 @@ type SymbolNode struct {
 	Parent   string   `json:"parent,omitempty"` // enclosing def name, "" if top-level
 	Exported bool     `json:"exported"`
 	Out      []string `json:"out,omitempty"` // reference edges → target symbol-ids (sorted, deduped)
+	// Edges labels every Out target with its kind, resolution origin, and
+	// confidence, in Out order, followed by edges to external package nodes
+	// (OKF-N3GWW3KZRC56 REQ-101). Analyses that predate edge resolution keep
+	// iterating Out, so their output is unchanged.
+	Edges []Edge `json:"edges,omitempty"`
+}
+
+// Edge is one labelled reference edge.
+type Edge struct {
+	To         string  `json:"to"`
+	Kind       string  `json:"kind"`   // calls|references|imports|extends|implements|type_use
+	Origin     string  `json:"origin"` // see edge_constants.go
+	Confidence float64 `json:"confidence"`
+}
+
+// ExternalNode is a package no repository file defines, reached by an import
+// (REQ-210). It is kept out of Symbols, so centrality, communities, cycles,
+// and reachability never see it (REQ-301).
+type ExternalNode struct {
+	ID        string `json:"id"` // "external:<ecosystem>:<package>"
+	Package   string `json:"package"`
+	Ecosystem string `json:"ecosystem"`
 }
 
 // Options tunes a graph build.
@@ -37,6 +59,16 @@ type Graph struct {
 	Files     map[string][]string    `json:"files"`      // file → symbol-ids it defines
 	FileEdges map[string][]string    `json:"file_edges"` // file → files it depends on
 	Truncated bool                   `json:"truncated"`
+	// External holds the external package nodes, keyed by id.
+	External map[string]*ExternalNode `json:"external,omitempty"`
+	// FileImports lists, per file, the external nodes its imports reach.
+	FileImports map[string][]string `json:"file_imports,omitempty"`
+	// Diagnostics records files whose edges fell back to name matching
+	// (REQ-209) and manifests import resolution could not read, sorted.
+	Diagnostics []string `json:"diagnostics,omitempty"`
+
+	inEdges   map[string][]Edge // reverse labelled edges: target → edges whose To is the source
+	ambiguity map[string]string // from + "\x00" + to → why a name_ambiguous edge selected nothing
 }
 
 // NodeCount is the number of symbol nodes in the graph.

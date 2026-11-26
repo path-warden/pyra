@@ -1,0 +1,23 @@
+pyra graph — 40 symbols
+Top 20 by PageRank:
+  0.04518  typescript:lib/math.ts#add@1
+  0.04518  typescript:other/math2.ts#add@1
+  0.04050  go:app/app.go#local@17
+  0.03709  rust:src/util.rs#handle@10
+  0.03198  go:cache/cache.go#Get@5
+  0.03198  go:store/store.go#Get@7
+  0.03147  python:pkg/admin.py#validate@5
+  0.03147  python:pkg/models.py#validate@5
+  0.02857  javascript:packages/util/src/index.js#fmt@1
+  0.02857  javascript:web/legacy.js#fmt@1
+  0.02686  java:src/main/java/com/acme/core/Repo.java#save@4
+  0.02686  java:src/main/java/com/acme/other/Cache.java#save@4
+  0.02686  python:pkg/admin.py#save@2
+  0.02686  python:pkg/models.py#save@2
+  0.02573  typescript:lib/math.ts#sum@6
+  0.02346  go:cache/cache.go#Helper@7
+  0.02346  go:store/store.go#New@5
+  0.02346  java:src/main/java/com/acme/core/Repo.java#Repo@3
+  0.02346  python:pkg/models.py#User@1
+  0.02005  go:app/app.go#Run@8
+

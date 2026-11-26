@@ -1,0 +1,13 @@
+{
+  "issues": [
+    {
+      "severity": "warning",
+      "code": "canon-governed-change",
+      "message": "internal/cache/store.go is governed by OKF-000000000AAA (decision, accepted): Cache Decision",
+      "path": "internal/cache/store.go"
+    }
+  ],
+  "blocking": 0,
+  "advisory": 1,
+  "artifact_count": 1
+}

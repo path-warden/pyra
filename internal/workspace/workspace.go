@@ -57,6 +57,10 @@ type Manifest struct {
 	Mappings          []PackageMapping   `json:"mappings,omitempty"`
 	Rules             WorkspaceRules     `json:"rules,omitempty"`
 	ExternalConsumers []ExternalConsumer `json:"external_consumers,omitempty"`
+	// ServiceBases lists, per provider repository, path prefixes consumers
+	// use to reach it (for example a gateway mount). A consumer path that
+	// matches a provider only after stripping one is linked as a candidate.
+	ServiceBases map[string][]string `json:"service_bases,omitempty"`
 }
 
 func NewManifest(root string) (Manifest, error) {
@@ -88,6 +92,7 @@ func (m Manifest) Save(path string) error {
 	if err != nil {
 		return err
 	}
+	a = resolveExistingPrefix(a)
 	rel, err := filepath.Rel(m.Root, a)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return ErrPathEscape
@@ -110,6 +115,12 @@ func (m Manifest) Validate() error {
 			return fmt.Errorf("%w: repository name is empty", ErrInvalidManifest)
 		}
 		p, err := confinedPath(root, c.Path)
+		if errors.Is(err, os.ErrNotExist) {
+			// An unavailable member stays configured so the rest of the
+			// workspace keeps working (OKF-1S8PK4X03JRA REQ-1004); it is
+			// still confined lexically to the root.
+			p, err = lexicallyConfined(root, c.Path)
+		}
 		if err != nil {
 			return err
 		}
@@ -230,6 +241,25 @@ func canonicalRoot(p string) (string, error) {
 	}
 	return filepath.Clean(c), nil
 }
+
+// resolveExistingPrefix resolves symlinks in the longest existing ancestor of
+// the absolute path p and re-appends the remaining, not-yet-existing elements,
+// so a path through a symlinked prefix compares correctly with a canonical root.
+func resolveExistingPrefix(p string) string {
+	existing, rest := filepath.Clean(p), ""
+	for {
+		if real, err := filepath.EvalSymlinks(existing); err == nil {
+			return filepath.Join(real, rest)
+		}
+		parent := filepath.Dir(existing)
+		if parent == existing {
+			return filepath.Clean(p)
+		}
+		rest = filepath.Join(filepath.Base(existing), rest)
+		existing = parent
+	}
+}
+
 func confinedPath(root, p string) (string, error) {
 	if p == "" {
 		return "", fmt.Errorf("%w: empty path", ErrInvalidManifest)
@@ -242,6 +272,10 @@ func confinedPath(root, p string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	// Resolve symlinks in the parent (for example macOS /var → /private/var) so
+	// an absolute path under the canonical root is not misread as an escape.
+	// The final element is still checked separately below for symlink escapes.
+	a = filepath.Join(resolveExistingPrefix(filepath.Dir(a)), filepath.Base(a))
 	rel, err := filepath.Rel(root, a)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return "", ErrPathEscape
@@ -259,6 +293,23 @@ func confinedPath(root, p string) (string, error) {
 		return "", fmt.Errorf("%w: not a directory", ErrInvalidManifest)
 	}
 	return filepath.Clean(c), nil
+}
+
+// lexicallyConfined cleans p against root without touching the filesystem and
+// rejects paths that leave root.
+func lexicallyConfined(root, p string) (string, error) {
+	if p == "" {
+		return "", fmt.Errorf("%w: empty path", ErrInvalidManifest)
+	}
+	if !filepath.IsAbs(p) {
+		p = filepath.Join(root, p)
+	}
+	p = filepath.Join(resolveExistingPrefix(filepath.Dir(filepath.Clean(p))), filepath.Base(p))
+	rel, err := filepath.Rel(root, p)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return "", ErrPathEscape
+	}
+	return filepath.Clean(p), nil
 }
 
 // Add adds a member without touching its files or intelligence stores.
@@ -378,6 +429,11 @@ type Edge struct {
 	ToRepository   string `json:"to_repository,omitempty"`
 	Resolved       bool   `json:"resolved"`
 	Ambiguous      bool   `json:"ambiguous,omitempty"`
+	// Kind is http (a contract link) or package (a manifest dependency).
+	Kind string `json:"kind,omitempty"`
+	// Match is exact when any supporting link is exact, else candidate.
+	Match    string         `json:"match,omitempty"`
+	Evidence []EdgeEvidence `json:"evidence,omitempty"`
 }
 type Analysis struct {
 	Edges      []Edge     `json:"edges,omitempty"`
@@ -443,7 +499,7 @@ func (m Manifest) Analyze(edges []Edge) Analysis {
 	return a
 }
 func edgeKey(e Edge) string {
-	return e.FromRepository + "\x00" + e.ToRepository + "\x00" + e.Package + "\x00" + e.Symbol
+	return e.FromRepository + "\x00" + e.ToRepository + "\x00" + e.Kind + "\x00" + e.Package + "\x00" + e.Symbol
 }
 func findCycles(g map[string][]string) [][]string {
 	var out [][]string

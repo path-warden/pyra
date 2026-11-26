@@ -75,18 +75,13 @@ func (codexInstaller) Uninstall(ctx Context) (Result, error) {
 	if err != nil {
 		return Result{}, fmt.Errorf("%s: %w", path, err)
 	}
-	before, err := arrayField(hooksObj, "PostToolUse")
+	// Gate (PostToolUse) and context (SessionStart, PreToolUse) entries.
+	changed, err := removeManagedEvents(hooksObj, []string{"PostToolUse", "SessionStart", "PreToolUse"}, nestedCommands, path)
 	if err != nil {
-		return Result{}, fmt.Errorf("%s: hooks.%w", path, err)
+		return Result{}, err
 	}
-	after := filterOutPyraEntries(before)
-	if len(after) == len(before) {
+	if !changed {
 		return Result{Target: TargetCodex, Action: ActionUnchanged, Paths: []string{path}}, nil
-	}
-	if len(after) == 0 {
-		delete(hooksObj, "PostToolUse")
-	} else {
-		hooksObj["PostToolUse"] = after
 	}
 	if len(hooksObj) == 0 {
 		delete(obj, "hooks")

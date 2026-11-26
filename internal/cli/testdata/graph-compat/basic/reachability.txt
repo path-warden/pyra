@@ -1,0 +1,4 @@
+pyra graph — 3 symbols
+Entry points: 2 · reachable: 2 · unreachable: 1
+  unreachable: go:util/util.go#helper@3
+

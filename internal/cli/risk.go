@@ -73,7 +73,11 @@ func runRisk(cmd *cobra.Command, args []string) error {
 	}
 
 	if jsonOut {
-		printJSON(rep)
+		data, err := changerisk.MarshalReport(rep)
+		if err != nil {
+			return err
+		}
+		fmt.Println(string(data))
 		return nil
 	}
 	printRiskText(rep)

@@ -1,0 +1,14 @@
+{
+  "candidates": [
+    {
+      "id": "go:util/util.go#helper@3",
+      "name": "helper",
+      "kind": "function",
+      "file": "util/util.go",
+      "tier": "high",
+      "impact": 1
+    }
+  ],
+  "total_impact": 1
+}
+

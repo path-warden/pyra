@@ -1,0 +1,1 @@
+{"session_id":"sess-claude-1","transcript_path":"/tmp/transcript.jsonl","cwd":"{{ROOT}}","hook_event_name":"PreToolUse","tool_name":"Edit","tool_input":{"file_path":"{{ROOT}}/{{TARGET}}","old_string":"a","new_string":"b"}}

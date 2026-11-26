@@ -3,11 +3,13 @@ package cli
 import (
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/fatih/color"
 	"github.com/spf13/cobra"
 
 	"github.com/chasedputnam/pyra/internal/config"
+	"github.com/chasedputnam/pyra/internal/hookctx"
 	"github.com/chasedputnam/pyra/internal/hooks"
 )
 
@@ -17,7 +19,13 @@ var hooksCmd = &cobra.Command{
 	Long: `Manage pyra event hooks across the supported toolchains: git (pre-commit
 and post-merge), Claude Code and Codex (PostToolUse), the Kiro IDE (.kiro/hooks),
 and the Kiro CLI (.kiro/agents). Hooks run the deterministic gate when artifacts
-change, so malformed authority is caught without a manual command.`,
+change, so malformed authority is caught without a manual command.
+
+With --context, install instead the opt-in context hooks for Claude Code, Codex,
+and Kiro CLI: a session-start briefing (index freshness, Accepted Canon count,
+governing Canon for changed files) and a pre-edit notice naming the Accepted
+Canon that governs the file about to change. Context hooks never block or alter
+a tool call and exit 0 silently on any failure. Uninstall removes both kinds.`,
 }
 
 var hooksInstallCmd = &cobra.Command{
@@ -47,9 +55,26 @@ var hooksStatusCmd = &cobra.Command{
 	RunE:          runHooksStatus,
 }
 
+// hooksRunCmd is the hidden entry point installed context hooks call. It always
+// exits 0 and writes nothing on failure (OKF-6XT62SP2VB99 REQ-302–REQ-304).
+var hooksRunCmd = &cobra.Command{
+	Use:    "run <session-start|pre-edit> --host <claude|codex|kiro-cli>",
+	Short:  "Run a Pyra context hook (called by installed agent hooks)",
+	Hidden: true,
+	Args:   cobra.ArbitraryArgs,
+	// Flags are parsed by hand so that no malformed invocation (a missing
+	// --host value, an unknown flag) can make the hook exit non-zero.
+	DisableFlagParsing: true,
+	SilenceUsage:       true,
+	SilenceErrors:      true,
+	RunE:               runHooksRun,
+}
+
 func init() {
 	rootCmd.AddCommand(hooksCmd)
-	hooksCmd.AddCommand(hooksInstallCmd, hooksUninstallCmd, hooksStatusCmd)
+	hooksCmd.AddCommand(hooksInstallCmd, hooksUninstallCmd, hooksStatusCmd, hooksRunCmd)
+	hooksRunCmd.Flags().String("host", "", "Agent host: claude, codex, or kiro-cli")
+	hooksInstallCmd.Flags().Bool("context", false, "Install only the opt-in context hooks (session briefing and pre-edit Canon notice) for Claude Code, Codex, and Kiro CLI")
 
 	for _, c := range []*cobra.Command{hooksInstallCmd, hooksUninstallCmd} {
 		c.Flags().String("store", ".", "Store root")
@@ -141,8 +166,20 @@ func runHooksInstall(cmd *cobra.Command, _ []string) error {
 		printStatus("Error: " + err.Error())
 		return err
 	}
+	contextOnly, _ := cmd.Flags().GetBool("context")
 	for _, ins := range selectInstallers(cmd, ctx) {
-		res, ierr := ins.Install(ctx)
+		var res hooks.Result
+		var ierr error
+		if contextOnly {
+			ci, ok := ins.(hooks.ContextInstaller)
+			if !ok {
+				printHookResult(hooks.Result{Target: ins.Target(), Action: hooks.ActionSkipped, Detail: "no context hooks for this surface"})
+				continue
+			}
+			res, ierr = ci.InstallContext(ctx)
+		} else {
+			res, ierr = ins.Install(ctx)
+		}
 		if ierr != nil {
 			printStatus("Error: " + ierr.Error())
 			return ierr
@@ -181,9 +218,75 @@ func runHooksStatus(cmd *cobra.Command, _ []string) error {
 			printStatus("Error: " + serr.Error())
 			return serr
 		}
-		printHookResult(res)
+		printHookStatus("gate", res)
+		// Context hooks are reported separately from the gate (REQ-309).
+		if ci, ok := ins.(hooks.ContextInstaller); ok {
+			cres, cerr := ci.ContextStatus(ctx)
+			if cerr != nil {
+				printStatus("Error: " + cerr.Error())
+				return cerr
+			}
+			printHookStatus("context", cres)
+		}
 	}
 	return nil
+}
+
+// printHookStatus prints one hook kind's state for a host, e.g.
+// "claude    gate    present" and "claude    context absent".
+func printHookStatus(kind string, res hooks.Result) {
+	line := fmt.Sprintf("%-9s %-7s %s", string(res.Target), kind, res.Action.String())
+	switch res.Action {
+	case hooks.ActionAmbiguous:
+		color.Yellow("%s — %s", line, res.Detail)
+	case hooks.ActionPresent:
+		color.Green(line)
+	default:
+		fmt.Println(line)
+	}
+	for _, p := range res.Paths {
+		fmt.Printf("  %s\n", p)
+	}
+}
+
+func runHooksRun(cmd *cobra.Command, args []string) error {
+	defer func() { _ = recover() }()
+	event, host := parseHookArgs(args)
+	if host == "" {
+		host, _ = cmd.Flags().GetString("host")
+	}
+	hookctx.Invoke(cmd.Context(), hookctx.Invocation{
+		Host:   host,
+		Event:  event,
+		Stdin:  os.Stdin,
+		Stdout: os.Stdout,
+		Stderr: os.Stderr,
+		Debug:  os.Getenv(hookctx.DebugEnv) == "1",
+	})
+	return nil
+}
+
+// parseHookArgs reads `<event> --host <name>` (or `--host=<name>`) leniently:
+// unknown flags are ignored and a missing value leaves the name empty, which
+// the hook then reports silently (OKF-6XT62SP2VB99 REQ-302).
+func parseHookArgs(args []string) (event, name string) {
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "--host":
+			if i+1 < len(args) {
+				name = args[i+1]
+				i++
+			}
+		case strings.HasPrefix(a, "--host="):
+			name = strings.TrimPrefix(a, "--host=")
+		case strings.HasPrefix(a, "-"):
+			// ignored
+		case event == "":
+			event = a
+		}
+	}
+	return event, name
 }
 
 func printHookResult(res hooks.Result) {

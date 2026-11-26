@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/chasedputnam/pyra/internal/intelligence"
+	"github.com/chasedputnam/pyra/internal/mcp"
 )
 
 func TestStdioServeCompositionRegistersAnnexBTools(t *testing.T) {
@@ -13,7 +14,7 @@ func TestStdioServeCompositionRegistersAnnexBTools(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "index.md"), []byte("# Fixture\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	server, err := newStdioServer(root, "test", 12000)
+	server, err := newStdioServer(root, "test", 12000, "all")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -23,7 +24,7 @@ func TestStdioServeCompositionRegistersAnnexBTools(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, entry := range manifest.MCP {
-		if !server.HasTool(entry.RepowiseName) {
+		if entry.Routed() && !mcp.IsOptIn(entry.RepowiseName) && !server.HasTool(entry.RepowiseName) {
 			t.Errorf("stdio server missing %s", entry.RepowiseName)
 		}
 	}

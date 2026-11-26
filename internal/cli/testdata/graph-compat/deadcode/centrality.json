@@ -1,0 +1,19 @@
+{
+  "centrality": [
+    {
+      "id": "go:app.go#helper@5",
+      "score": 0.4805194411246724
+    },
+    {
+      "id": "go:app.go#Used@3",
+      "score": 0.25974027943766376
+    },
+    {
+      "id": "go:app.go#orphan@7",
+      "score": 0.25974027943766376
+    }
+  ],
+  "total": 3,
+  "truncated": false
+}
+

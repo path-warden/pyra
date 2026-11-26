@@ -41,7 +41,28 @@ type Inputs struct {
 	detectors []Detector
 	// cloneFindings is precomputed once per run (clones are cross-file).
 	cloneFindings map[string][]Finding
+	// perfFindings is precomputed once per run (call chains cross files).
+	perfFindings map[string][]Finding
+	// ShowExpected keeps performance findings labelled `expected` in the
+	// listing (`pyra health --all`); by default they are hidden and counted
+	// (OKF-GZQ0FA2VP32F REQ-110).
+	ShowExpected bool
+	// Triage, when set, returns each finding's fingerprint and recorded
+	// triage status ("false_positive", "acknowledged", "resolved", or "")
+	// with its reason (OKF-GZQ0FA2VP32F Requirement 4). Findings that are
+	// false_positive, or resolved on unchanged content, are not scored and are
+	// hidden unless IncludeTriaged is set.
+	Triage func(f Finding) (fingerprint, status, reason string)
+	// IncludeTriaged shows hidden triaged findings with their status.
+	IncludeTriaged bool
 }
+
+// Triage statuses a Triage function may report.
+const (
+	TriageFalsePositive = "false_positive"
+	TriageAcknowledged  = "acknowledged"
+	TriageResolved      = "resolved"
+)
 
 // Detector is one biomarker: it inspects a file context (and shared inputs) and
 // returns any findings.
@@ -58,6 +79,11 @@ type FileHealth struct {
 	Findings        []Finding `json:"findings,omitempty"`
 	TopMarker       string    `json:"top_marker,omitempty"`
 	Suggestion      string    `json:"suggestion,omitempty"`
+	// ExpectedHidden counts performance findings labelled `expected` that
+	// the default listing omits (REQ-110).
+	ExpectedHidden int `json:"expected_hidden,omitempty"`
+	// TriagedHidden counts findings hidden by triage (REQ-402, REQ-405).
+	TriagedHidden int `json:"triaged_hidden,omitempty"`
 }
 
 // Report is the whole-repo health result.
@@ -68,6 +94,10 @@ type Report struct {
 	Worst          *FileHealth  `json:"worst,omitempty"`
 	FileCount      int          `json:"file_count"`
 	Contradictions []string     `json:"contradictory_decisions,omitempty"` // repo-level governance
+	ExpectedHidden int          `json:"expected_hidden,omitempty"`
+	TriagedHidden  int          `json:"triaged_hidden,omitempty"`
+	// TriageWarning reports an unreadable triage file that was ignored.
+	TriageWarning string `json:"triage_warning,omitempty"`
 }
 
 // Analyze builds a health report over the code roots. Deterministic and offline.
@@ -80,6 +110,7 @@ func Analyze(in Inputs) (Report, error) {
 		return Report{}, err
 	}
 	in.cloneFindings = detectClones(&in, contexts)
+	in.perfFindings = detectPerformance(&in, contexts)
 
 	var files []FileHealth
 	for _, fc := range contexts {
@@ -87,17 +118,54 @@ func Analyze(in Inputs) (Report, error) {
 		for _, d := range in.detectors {
 			findings = append(findings, d(fc, &in)...)
 		}
+		// Triage: false positives and still-resolved findings are not scored.
+		var scored, hiddenTriaged []Finding
+		for _, f := range findings {
+			if in.Triage != nil {
+				f.Fingerprint, f.Triage, f.TriageReason = in.Triage(f)
+			}
+			if f.Triage == TriageFalsePositive || f.Triage == TriageResolved {
+				hiddenTriaged = append(hiddenTriaged, f)
+				continue
+			}
+			scored = append(scored, f)
+		}
+		findings = scored
 		scores, impact := ScoreFile(findings)
 		for i := range findings {
 			findings[i].Impact = impact[i]
 		}
 		sortFindings(findings)
-		top, suggestion := topMarker(findings)
-		files = append(files, FileHealth{
+		// The REQ-902 label (OKF-9YDTJPJ59W6X) ignores performance findings,
+		// so it is byte-identical to its pre-performance form (REQ-206).
+		top, suggestion := topMarker(nonPerformance(findings))
+		fh := FileHealth{
 			Path: fc.Path, NLOC: fc.NLOC,
 			Defect: scores.Defect, Maintainability: scores.Maintainability, Performance: scores.Performance,
-			IsHotspot: fc.IsHotspot, Findings: findings, TopMarker: top, Suggestion: suggestion,
-		})
+			IsHotspot: fc.IsHotspot, TopMarker: top, Suggestion: suggestion,
+		}
+		for _, f := range findings {
+			if f.Actionability == "expected" && !in.ShowExpected {
+				fh.ExpectedHidden++
+				continue
+			}
+			fh.Findings = append(fh.Findings, f)
+		}
+		if in.IncludeTriaged {
+			// Triaged findings are shown, but an `expected` one still
+			// needs --all.
+			sortFindings(hiddenTriaged)
+			for _, f := range hiddenTriaged {
+				if f.Actionability == "expected" && !in.ShowExpected {
+					fh.ExpectedHidden++
+					continue
+				}
+				fh.Findings = append(fh.Findings, f)
+			}
+		} else {
+			fh.TriagedHidden = len(hiddenTriaged)
+		}
+		files = append(files, fh)
 	}
 
 	sort.SliceStable(files, func(i, j int) bool {
@@ -109,6 +177,10 @@ func Analyze(in Inputs) (Report, error) {
 
 	rep := assemble(files)
 	rep.Contradictions = detectContradictions(&in)
+	for _, f := range rep.Files {
+		rep.ExpectedHidden += f.ExpectedHidden
+		rep.TriagedHidden += f.TriagedHidden
+	}
 	return rep, nil
 }
 

@@ -1,0 +1,30 @@
+{
+  "candidates": [
+    {
+      "id": "rust:src/util.rs#new@6",
+      "name": "new",
+      "kind": "method",
+      "file": "src/util.rs",
+      "tier": "medium",
+      "impact": 3
+    },
+    {
+      "id": "python:main.py#_orphan@9",
+      "name": "_orphan",
+      "kind": "function",
+      "file": "main.py",
+      "tier": "high",
+      "impact": 2
+    },
+    {
+      "id": "go:app/other.go#unusedHelper@3",
+      "name": "unusedHelper",
+      "kind": "function",
+      "file": "app/other.go",
+      "tier": "high",
+      "impact": 1
+    }
+  ],
+  "total_impact": 6
+}
+

@@ -37,6 +37,12 @@ func TestCanonDoesNotDependOnCodeIntel(t *testing.T) {
 		// Dead-code consumes codegraph reachability and must stay outside the
 		// authority path.
 		"github.com/chasedputnam/pyra/internal/deadcode",
+		// Performance detection, refactoring plans, patch verification, and
+		// finding triage (OKF-GZQ0FA2VP32F REQ-602) stay outside it too.
+		"github.com/chasedputnam/pyra/internal/perf",
+		"github.com/chasedputnam/pyra/internal/refactor",
+		"github.com/chasedputnam/pyra/internal/triage",
+		"github.com/chasedputnam/pyra/internal/patchcheck",
 	}
 	for _, dep := range strings.Split(strings.TrimSpace(string(out)), "\n") {
 		for _, bad := range forbidden {

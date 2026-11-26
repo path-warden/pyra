@@ -1,0 +1,6 @@
+# Size of the `make build` binary (bytes) before C, C++, and Kotlin joined the
+# default language set (OKF-N3GWW3KZRC56 REQ-506), measured on darwin/arm64 with
+# Go 1.26 and CGO_ENABLED=0. TestBinarySizeBudget (build tag sizecheck; run with
+# `make size-check`) fails when the current binary exceeds it by more than 35%.
+# Update it only for an approved size change.
+44588386

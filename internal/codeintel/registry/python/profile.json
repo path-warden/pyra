@@ -11,5 +11,28 @@
   "identifier_kinds": [
     "identifier"
   ],
-  "import_resolution": "dotted_package"
+  "import_resolution": "dotted_package",
+  "import_strategies": [
+    "dotted_package",
+    "py_init_reexport"
+  ],
+  "receivers": [
+    [
+      "attribute",
+      "object"
+    ]
+  ],
+  "self_names": [
+    "self",
+    "cls"
+  ],
+  "method_receivers": true,
+  "loops": [
+    "for_statement",
+    "while_statement",
+    "list_comprehension",
+    "set_comprehension",
+    "dictionary_comprehension",
+    "generator_expression"
+  ]
 }

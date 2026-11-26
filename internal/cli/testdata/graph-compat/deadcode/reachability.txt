@@ -1,0 +1,4 @@
+pyra graph — 3 symbols
+Entry points: 1 · reachable: 2 · unreachable: 1
+  unreachable: go:app.go#orphan@7
+

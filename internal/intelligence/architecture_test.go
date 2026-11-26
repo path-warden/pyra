@@ -85,7 +85,7 @@ func forbiddenImport(rel, pkg, imp string) bool {
 			}
 		}
 	}
-	blocked := []string{"/internal/indexing", "/internal/retrieval", "/internal/knowledge", "/internal/workspace", "/internal/provider", "/internal/providers", "/internal/telemetry", "/internal/auth", "/internal/server", "/internal/ui"}
+	blocked := []string{"/internal/indexing", "/internal/retrieval", "/internal/knowledge", "/internal/workspace", "/internal/provider", "/internal/providers", "/internal/telemetry", "/internal/auth", "/internal/server", "/internal/ui", "/internal/intelengine", "/internal/contracts", "/internal/hookctx", "/internal/perf", "/internal/refactor", "/internal/triage", "/internal/patchcheck", "/internal/healthsession"}
 	if filepath.ToSlash(rel) == "internal/cli/gate.go" {
 		if strings.HasPrefix(imp, intelligence) {
 			return true
@@ -107,4 +107,30 @@ func forbiddenImport(rel, pkg, imp string) bool {
 		}
 	}
 	return false
+}
+
+// TestArchitectureBoundaryBlocksHookContext proves the boundary rule rejects a
+// Canon package importing the agent context hooks (OKF-6XT62SP2VB99 REQ-702).
+func TestArchitectureBoundaryBlocksHookContext(t *testing.T) {
+	canonPkg := modulePath + "/internal/canon/validate"
+	if !forbiddenImport("internal/canon/validate/x.go", canonPkg, modulePath+"/internal/hookctx") {
+		t.Fatal("internal/canon importing internal/hookctx must be forbidden")
+	}
+	if !forbiddenImport("internal/cli/gate.go", modulePath+"/internal/cli", modulePath+"/internal/hookctx") {
+		t.Fatal("the gate command importing internal/hookctx must be forbidden")
+	}
+}
+
+// TestArchitectureBoundaryBlocksSlice5 proves the boundary rule rejects Canon
+// or the gate command importing the performance, refactoring, or triage
+// packages (OKF-GZQ0FA2VP32F REQ-602, REQ-407).
+func TestArchitectureBoundaryBlocksSlice5(t *testing.T) {
+	for _, pkg := range []string{"/internal/perf", "/internal/refactor", "/internal/triage"} {
+		if !forbiddenImport("internal/canon/gate/x.go", modulePath+"/internal/canon/gate", modulePath+pkg) {
+			t.Errorf("internal/canon importing %s must be forbidden", pkg)
+		}
+		if !forbiddenImport("internal/cli/gate.go", modulePath+"/internal/cli", modulePath+pkg) {
+			t.Errorf("the gate command importing %s must be forbidden", pkg)
+		}
+	}
 }

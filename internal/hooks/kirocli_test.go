@@ -185,3 +185,85 @@ func TestKiroCLI_UninstallRemovesOnlyPyra(t *testing.T) {
 		t.Error("non-pyra entry removed")
 	}
 }
+
+func TestKiroCLI_CrewInstallsAllAgents(t *testing.T) {
+	ctx, dir := kiroCLIStore(t)
+	ctx.Crew = true
+	writeAgent(t, dir, "director", `{"name":"director"}`)
+	writeAgent(t, dir, "worker1", `{"name":"worker1"}`)
+	writeAgent(t, dir, "worker2", `{"name":"worker2"}`)
+	g := kiroCLIInstaller{}
+	res, err := g.Install(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Action != ActionUpdated {
+		t.Fatalf("expected updated, got %s", res.Action)
+	}
+	if len(res.Paths) != 3 {
+		t.Fatalf("expected 3 paths, got %d: %v", len(res.Paths), res.Paths)
+	}
+	for _, name := range []string{"director", "worker1", "worker2"} {
+		ptu := cliPostToolUse(t, filepath.Join(dir, name+".json"))
+		if len(ptu) != 1 {
+			t.Errorf("%s: expected 1 postToolUse entry, got %d", name, len(ptu))
+		}
+	}
+}
+
+func TestKiroCLI_CrewNoAgentsCreatesPyra(t *testing.T) {
+	ctx, _ := kiroCLIStore(t)
+	ctx.Crew = true
+	g := kiroCLIInstaller{}
+	res, err := g.Install(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Action != ActionCreated {
+		t.Fatalf("expected created, got %s", res.Action)
+	}
+	if len(res.Paths) != 1 || !strings.HasSuffix(res.Paths[0], "pyra.json") {
+		t.Fatalf("expected pyra.json, got %v", res.Paths)
+	}
+}
+
+func TestKiroCLI_CrewPlusKiroAgentErrors(t *testing.T) {
+	ctx, _ := kiroCLIStore(t)
+	ctx.Crew = true
+	ctx.KiroAgent = "specific"
+	g := kiroCLIInstaller{}
+	_, err := g.Install(ctx)
+	if err == nil {
+		t.Fatal("expected error for --crew + --kiro-agent")
+	}
+	if !strings.Contains(err.Error(), "cannot be used together") {
+		t.Errorf("unexpected error: %v", err)
+	}
+}
+
+func TestKiroCLI_CrewIdempotentWithNewAgent(t *testing.T) {
+	ctx, dir := kiroCLIStore(t)
+	ctx.Crew = true
+	writeAgent(t, dir, "a", `{"name":"a"}`)
+	g := kiroCLIInstaller{}
+	if _, err := g.Install(ctx); err != nil {
+		t.Fatal(err)
+	}
+	// Add a new agent after first install.
+	writeAgent(t, dir, "b", `{"name":"b"}`)
+	res, err := g.Install(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Paths) != 2 {
+		t.Fatalf("expected 2 paths, got %d", len(res.Paths))
+	}
+	// Agent "a" should have exactly 1 hook (no duplicates).
+	if n := len(cliPostToolUse(t, filepath.Join(dir, "a.json"))); n != 1 {
+		t.Errorf("agent a: expected 1 entry, got %d", n)
+	}
+	// Agent "b" should also have 1 hook.
+	if n := len(cliPostToolUse(t, filepath.Join(dir, "b.json"))); n != 1 {
+		t.Errorf("agent b: expected 1 entry, got %d", n)
+	}
+}
