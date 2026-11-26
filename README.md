@@ -687,7 +687,7 @@ In rough order of use. Store-scoped commands default to the current directory (`
 
 | Command | Purpose |
 |---|---|
-| `pyra gate [store]` | Run the unified authority gate (validate + relationships + policy). Exits non-zero on any blocking finding. Flags: `--json`, `--sarif`; change-aware: `--diff` (staged), `--since <ref>`, `--range <base>..<head>`, `--changed <a,b>`; change-risk: `--risk`; trusted inputs: `--config <file>`, `--canon-ref <commit>`; history: `--history-repo <path>`. `--range` cannot be combined with another change source, and a range that does not name two commits exits with status 2. |
+| `pyra gate [store]` | Run the unified authority gate (validate + relationships + policy). Exits non-zero on any blocking finding. Flags: `--json`, `--sarif`; change-aware: `--diff` (staged), `--since <ref>`, `--range <base>..<head>`, `--changed <a,b>`; change-risk: `--risk`; trusted inputs: `--config <file>`, `--canon-ref <commit>`; history: `--history-repo <path>`; plan scope: `--plan <id>`, `--plan-sha256 <hex>`. `--range` cannot be combined with another change source, and a range that does not name two commits exits with status 2. |
 | `pyra rules` | List every rule code a Pyra command can emit, with its default severity, the release that introduced it, the components that emit it, and whether it is deterministic. The catalog version changes whenever a rule is added, removed, or changes meaning. Flag: `--json`. |
 | `pyra risk [commit \| base..head]` | Score a change for defect risk (repo-relative ranking + PR directives). No arg scores the staged diff. Flags: `--store`, `--baseline`, `--ext`, `--json`. |
 | `pyra relationships [store]` | Report and validate the typed relationship graph. Flags: `--validate`, `--summary`, `--json`. |
@@ -1114,6 +1114,20 @@ Change risk ranks a change against the repository's own recent history, and read
 pyra gate . --diff --risk --history-repo /srv/full-clone --read-only
 pyra risk --store . --json --history-repo /srv/full-clone
 ```
+
+### Plan scope
+
+When a change must follow an approved plan, such as an implementation plan a person signed off before an agent wrote code, `--plan <id>` checks the change against it. The plan is an Accepted Canon artifact. It names the files the change may touch by path, by symbol ID, or by a directory ending in `/` (`src/api/` covers everything under it, but not `src/apis/`).
+
+- **`change-outside-plan`** (blocking): a changed file the plan does not name.
+- **`plan-unavailable`** (blocking): the plan does not exist or is not accepted. Plan scope is then not evaluated.
+- **`plan-digest-mismatch`** (blocking): with `--plan-sha256 <hex>`, the plan's bytes are not the approved version, so a plan edited after approval needs a new approval.
+
+```sh
+pyra gate . --diff --plan OKF-1234567890AB --plan-sha256 "$APPROVED" --canon-ref origin/main
+```
+
+With `--canon-ref`, the plan is read from the trusted commit like all other Canon, so a change cannot widen its own plan. Without a change source, `--plan` judges the staged change. `--plan-sha256` without `--plan` ends the run with exit status 2.
 
 ### Evidence for a pipeline
 
