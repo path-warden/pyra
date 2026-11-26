@@ -119,6 +119,7 @@ func compileRules(rules []config.TestMapping) ([]testRule, []model.Issue) {
 				Severity: model.SeverityError,
 				Code:     CodeInvalidTestMapping,
 				Message:  fmt.Sprintf("%s is not applied: %s", name, strings.Join(problems, "; ")),
+				Facts:    &model.Facts{Reason: name},
 			})
 			continue
 		}

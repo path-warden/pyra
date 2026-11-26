@@ -104,7 +104,7 @@ func withRoot(args []string, root string) []string {
 // under test is reset to its default, and marked unchanged, first.
 func runCompat(t *testing.T, args []string) string {
 	t.Helper()
-	for _, cmd := range []*cobra.Command{gateCmd, riskCmd} {
+	for _, cmd := range []*cobra.Command{gateCmd, riskCmd, rulesCmd} {
 		resetFlags(t, cmd)
 	}
 	rootCmd.SetArgs(args)

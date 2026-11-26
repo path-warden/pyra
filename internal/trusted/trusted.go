@@ -34,9 +34,6 @@ import (
 // a path that is not a plain relative path (REQ-104).
 const CodeUnsafeEntry = "canon-ref-unsafe-entry"
 
-// Codes returns the rule codes this package emits.
-func Codes() []string { return []string{CodeUnsafeEntry} }
-
 // MaxBlobBytes bounds one Canon file read from a commit. A larger blob ends the
 // run instead of being read into memory.
 const MaxBlobBytes = 16 << 20
@@ -169,11 +166,11 @@ func materialize(storeRoot string, src Source, r *Resolved) error {
 			case strings.HasPrefix(e.path, prefix) && rel != root && !strings.HasPrefix(rel, root+"/") && plainRelative(rel):
 				// ls-tree matched a path outside this root; it is not Canon.
 			case !strings.HasPrefix(e.path, prefix) || !plainRelative(rel):
-				r.Unsafe = append(r.Unsafe, unsafeEntry(e.path, "is not a plain relative path"))
+				r.Unsafe = append(r.Unsafe, unsafeEntry(e.path, "path", "is not a plain relative path"))
 			case e.mode == "120000":
-				r.Unsafe = append(r.Unsafe, unsafeEntry(rel, "is a symbolic link"))
+				r.Unsafe = append(r.Unsafe, unsafeEntry(rel, "symlink", "is a symbolic link"))
 			case e.mode == "160000":
-				r.Unsafe = append(r.Unsafe, unsafeEntry(rel, "is a submodule"))
+				r.Unsafe = append(r.Unsafe, unsafeEntry(rel, "submodule", "is a submodule"))
 			case e.kind == "blob" && (e.mode == "100644" || e.mode == "100755"):
 				e.path = rel
 				files = append(files, e)
@@ -327,11 +324,12 @@ func plainRelative(p string) bool {
 	return true
 }
 
-func unsafeEntry(p, why string) model.Issue {
+func unsafeEntry(p, reason, why string) model.Issue {
 	return model.Issue{
 		Severity: model.SeverityError,
 		Code:     CodeUnsafeEntry,
 		Message:  fmt.Sprintf("%s at the trusted commit %s, so it is not loaded as Canon", p, why),
 		Path:     p,
+		Facts:    &model.Facts{File: p, Reason: reason},
 	}
 }

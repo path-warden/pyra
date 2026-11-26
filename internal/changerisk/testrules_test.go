@@ -93,6 +93,9 @@ func TestMalformedRulesAreReported(t *testing.T) {
 			continue
 		}
 		iss := issues[0]
+		if iss.Facts == nil || iss.Facts.Reason != "change_risk.test_mapping[1]" {
+			t.Errorf("%s: facts = %+v, want the rule's name as the reason", want, iss.Facts)
+		}
 		if iss.Code != CodeInvalidTestMapping || iss.Severity != "error" || !strings.Contains(iss.Message, "change_risk.test_mapping[1]") || !strings.Contains(iss.Message, want) {
 			t.Errorf("%s: issue %+v must be a blocking %s naming rule [1]", want, iss, CodeInvalidTestMapping)
 		}

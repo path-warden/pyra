@@ -146,6 +146,9 @@ func TestUnsafeEntriesAreReportedNotLoaded(t *testing.T) {
 			t.Errorf("unsafe finding %+v must be a blocking %s", iss, CodeUnsafeEntry)
 		}
 		reasons[iss.Path] = iss.Message
+		if iss.Facts == nil || iss.Facts.File != iss.Path || (iss.Facts.Reason != "symlink" && iss.Facts.Reason != "submodule") {
+			t.Errorf("unsafe finding facts = %+v, want the file and a symlink or submodule reason", iss.Facts)
+		}
 	}
 	if !strings.Contains(reasons["canon/link.md"], "symbolic link") || !strings.Contains(reasons["canon/sub"], "submodule") {
 		t.Fatalf("unsafe findings = %v, want the symlink and the submodule", reasons)
