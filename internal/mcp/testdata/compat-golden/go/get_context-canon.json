@@ -1,0 +1,24 @@
+{
+  "items": [
+    {
+      "authoritative": true,
+      "body": "Store Decision\nAccepted\nThe file store/store.go must keep every value in memory.\nWe SHALL keep every value in memory.\nReads stay fast.",
+      "citation": {
+        "id": "OKF-0000000C0G01",
+        "path": "canon/store.md",
+        "type": "decision",
+        "status": "accepted"
+      },
+      "derived": false,
+      "id": "OKF-0000000C0G01",
+      "score": 0.155549523,
+      "tier": "canon",
+      "title": "Store Decision",
+      "tokens": 30,
+      "type": "decision"
+    }
+  ],
+  "query": "store",
+  "suggested_followup": null,
+  "total_tokens": 30
+}

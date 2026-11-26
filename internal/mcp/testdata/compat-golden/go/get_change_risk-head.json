@@ -1,0 +1,141 @@
+{
+  "result": {
+    "operation": "query",
+    "items": [
+      {
+        "id": "change-risk:HEAD",
+        "title": "Change risk (HEAD)",
+        "summary": "Below typical (30th pct of this repo) — raw 1.1/10 (uncalibrated)",
+        "score": 1.1,
+        "authority": "inferred",
+        "freshness": "fresh",
+        "evidence": [
+          {
+            "kind": "measured",
+            "authority": "inferred",
+            "freshness": "fresh",
+            "repository": "$REPOSITORY_ID",
+            "revision": "750df12934d8e702586757dd3ef130adca703234-dirty-d350a94360bf56fc5427eb0175429b1ef7073fa095840097a60f51685be56809"
+          }
+        ]
+      },
+      {
+        "id": "directive:000:risk-missing-tests",
+        "title": "risk-missing-tests",
+        "summary": "app/app.go changed without a test (expected one of: app/app_test.go) in the change",
+        "path": "app/app.go",
+        "authority": "inferred",
+        "freshness": "fresh",
+        "evidence": [
+          {
+            "kind": "measured",
+            "authority": "inferred",
+            "freshness": "fresh",
+            "repository": "$REPOSITORY_ID",
+            "path": "app/app.go",
+            "revision": "750df12934d8e702586757dd3ef130adca703234-dirty-d350a94360bf56fc5427eb0175429b1ef7073fa095840097a60f51685be56809"
+          }
+        ]
+      }
+    ],
+    "data": {
+      "score": 1.1,
+      "probability": 0.114115811,
+      "priority": "Below typical",
+      "percentile": 30.434782609,
+      "rank_known": true,
+      "drivers": [
+        {
+          "Feature": "la",
+          "Value": 1,
+          "Contribution": 0.381230949,
+          "Label": "more lines added than baseline",
+          "Known": true
+        },
+        {
+          "Feature": "ld",
+          "Value": 1,
+          "Contribution": 0.173286795,
+          "Label": "more lines deleted than baseline",
+          "Known": true
+        },
+        {
+          "Feature": "nf",
+          "Value": 1,
+          "Contribution": 0.485203026,
+          "Label": "more files than baseline",
+          "Known": true
+        },
+        {
+          "Feature": "nd",
+          "Value": 1,
+          "Contribution": 0.207944154,
+          "Label": "more directories than baseline",
+          "Known": true
+        },
+        {
+          "Feature": "ns",
+          "Value": 1,
+          "Contribution": 0.173286795,
+          "Label": "more subsystems than baseline",
+          "Known": true
+        },
+        {
+          "Feature": "entropy",
+          "Value": 0,
+          "Contribution": 0,
+          "Label": "more scattered than baseline",
+          "Known": true
+        },
+        {
+          "Feature": "exp",
+          "Value": 22,
+          "Contribution": -0.470324132,
+          "Label": "more experienced author than baseline",
+          "Known": true
+        }
+      ],
+      "directives": [
+        {
+          "Code": "risk-missing-tests",
+          "File": "app/app.go",
+          "Message": "app/app.go changed without a test (expected one of: app/app_test.go) in the change"
+        }
+      ],
+      "features": {
+        "LA": 1,
+        "LD": 1,
+        "NF": 1,
+        "ND": 1,
+        "NS": 1,
+        "Entropy": 0,
+        "Exp": 22,
+        "Author": "Pyra Fixture",
+        "Subject": "app: revision 22",
+        "Ref": "HEAD"
+      },
+      "ref": "HEAD"
+    },
+    "page": {
+      "limit": 20,
+      "returned": 2,
+      "total": 2,
+      "has_more": false
+    },
+    "provenance": {
+      "source": "live_analysis",
+      "provider": "builtin",
+      "revision": "750df12934d8e702586757dd3ef130adca703234-dirty-d350a94360bf56fc5427eb0175429b1ef7073fa095840097a60f51685be56809",
+      "authority": "inferred",
+      "freshness": "fresh"
+    }
+  },
+  "_meta": {
+    "indexed_revision": "750df12934d8e702586757dd3ef130adca703234-dirty-d350a94360bf56fc5427eb0175429b1ef7073fa095840097a60f51685be56809",
+    "live_head": "750df12934d8e702586757dd3ef130adca703234",
+    "stale": false,
+    "index_age_seconds": 0,
+    "timing_ms": 0,
+    "evidence_basis": "live_git"
+  }
+}

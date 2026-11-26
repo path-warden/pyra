@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"regexp"
+	"strconv"
 	"sync"
 	"testing"
 )
@@ -96,4 +98,22 @@ func strip(v any, drop map[string]bool) any {
 	default:
 		return v
 	}
+}
+
+// longFloat matches a decimal literal with more than nine digits after the
+// point.
+var longFloat = regexp.MustCompile(`-?\d+\.\d{10,}`)
+
+// RoundLongFloats rounds every decimal literal in data that has more than nine
+// digits after the point to nine. Goldens use it so that they do not depend on
+// the last bits of a floating-point result, which can differ between
+// architectures (the Go compiler may fuse a multiply and an add on arm64).
+func RoundLongFloats(data []byte) []byte {
+	return longFloat.ReplaceAllFunc(data, func(m []byte) []byte {
+		f, err := strconv.ParseFloat(string(m), 64)
+		if err != nil {
+			return m
+		}
+		return []byte(strconv.FormatFloat(f, 'f', 9, 64))
+	})
 }

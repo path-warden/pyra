@@ -1,0 +1,43 @@
+{
+  "issues": [
+    {
+      "severity": "warning",
+      "code": "canon-governed-change",
+      "message": "store/store.go is governed by OKF-0000000C0G01 (decision, accepted): Store Decision",
+      "path": "store/store.go"
+    },
+    {
+      "severity": "warning",
+      "code": "change-risk",
+      "message": "Typical (65th pct of this repo) — raw 2.3/10 (uncalibrated)"
+    },
+    {
+      "severity": "warning",
+      "code": "risk-governance",
+      "message": "store/store.go is governed by OKF-0000000C0G01 (decision, accepted): Store Decision",
+      "path": "store/store.go"
+    },
+    {
+      "severity": "warning",
+      "code": "risk-missing-cochanges",
+      "message": "store/store.go usually changes with, but the change omits: store/config.go",
+      "path": "store/store.go"
+    },
+    {
+      "severity": "warning",
+      "code": "risk-missing-tests",
+      "message": "store/store.go changed without a test (expected one of: store/store_test.go) in the change",
+      "path": "store/store.go"
+    },
+    {
+      "severity": "warning",
+      "code": "risk-will-break",
+      "message": "store/store.go is referenced by 2 file(s) outside the change: app/app.go, store/store_test.go",
+      "path": "store/store.go"
+    }
+  ],
+  "blocking": 0,
+  "advisory": 6,
+  "artifact_count": 1
+}
+

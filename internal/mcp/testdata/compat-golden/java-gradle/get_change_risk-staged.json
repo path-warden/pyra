@@ -1,0 +1,210 @@
+{
+  "result": {
+    "operation": "query",
+    "items": [
+      {
+        "id": "change-risk:staged",
+        "title": "Change risk (staged)",
+        "summary": "Typical (65th pct of this repo) — raw 2.3/10 (uncalibrated)",
+        "score": 2.3,
+        "authority": "inferred",
+        "freshness": "fresh",
+        "evidence": [
+          {
+            "kind": "measured",
+            "authority": "inferred",
+            "freshness": "fresh",
+            "repository": "$REPOSITORY_ID",
+            "revision": "bfa33fd1955890a2e0a7a2cfcb4f809abcaf49a2-dirty-c760db6fc915d647c7b77b5dae7006cb6c8115053e47a519e27d4f4f9df0a0d7"
+          }
+        ]
+      },
+      {
+        "id": "directive:000:risk-governance",
+        "title": "risk-governance",
+        "summary": "src/main/java/com/acme/store/Store.java is governed by OKF-0000000C0J01 (decision, accepted): Store Decision",
+        "path": "src/main/java/com/acme/store/Store.java",
+        "authority": "inferred",
+        "freshness": "fresh",
+        "evidence": [
+          {
+            "kind": "measured",
+            "authority": "inferred",
+            "freshness": "fresh",
+            "repository": "$REPOSITORY_ID",
+            "path": "src/main/java/com/acme/store/Store.java",
+            "revision": "bfa33fd1955890a2e0a7a2cfcb4f809abcaf49a2-dirty-c760db6fc915d647c7b77b5dae7006cb6c8115053e47a519e27d4f4f9df0a0d7"
+          }
+        ]
+      },
+      {
+        "id": "directive:001:risk-missing-cochanges",
+        "title": "risk-missing-cochanges",
+        "summary": "src/main/java/com/acme/store/Store.java usually changes with, but the change omits: src/main/java/com/acme/store/StoreConfig.java",
+        "path": "src/main/java/com/acme/store/Store.java",
+        "authority": "inferred",
+        "freshness": "fresh",
+        "evidence": [
+          {
+            "kind": "measured",
+            "authority": "inferred",
+            "freshness": "fresh",
+            "repository": "$REPOSITORY_ID",
+            "path": "src/main/java/com/acme/store/Store.java",
+            "revision": "bfa33fd1955890a2e0a7a2cfcb4f809abcaf49a2-dirty-c760db6fc915d647c7b77b5dae7006cb6c8115053e47a519e27d4f4f9df0a0d7"
+          }
+        ]
+      },
+      {
+        "id": "directive:002:risk-missing-tests",
+        "title": "risk-missing-tests",
+        "summary": "src/main/java/com/acme/store/Store.java changed without a test (expected one of: src/main/java/com/acme/store/StoreTest.java) in the change",
+        "path": "src/main/java/com/acme/store/Store.java",
+        "authority": "inferred",
+        "freshness": "fresh",
+        "evidence": [
+          {
+            "kind": "measured",
+            "authority": "inferred",
+            "freshness": "fresh",
+            "repository": "$REPOSITORY_ID",
+            "path": "src/main/java/com/acme/store/Store.java",
+            "revision": "bfa33fd1955890a2e0a7a2cfcb4f809abcaf49a2-dirty-c760db6fc915d647c7b77b5dae7006cb6c8115053e47a519e27d4f4f9df0a0d7"
+          }
+        ]
+      },
+      {
+        "id": "directive:003:risk-will-break",
+        "title": "risk-will-break",
+        "summary": "src/main/java/com/acme/store/Store.java is referenced by 2 file(s) outside the change: src/main/java/com/acme/app/App.java, src/test/java/com/acme/store/StoreTest.java",
+        "path": "src/main/java/com/acme/store/Store.java",
+        "authority": "inferred",
+        "freshness": "fresh",
+        "evidence": [
+          {
+            "kind": "measured",
+            "authority": "inferred",
+            "freshness": "fresh",
+            "repository": "$REPOSITORY_ID",
+            "path": "src/main/java/com/acme/store/Store.java",
+            "revision": "bfa33fd1955890a2e0a7a2cfcb4f809abcaf49a2-dirty-c760db6fc915d647c7b77b5dae7006cb6c8115053e47a519e27d4f4f9df0a0d7"
+          }
+        ]
+      }
+    ],
+    "data": {
+      "score": 2.3,
+      "probability": 0.231863729,
+      "priority": "Typical",
+      "percentile": 65.217391304,
+      "rank_known": true,
+      "drivers": [
+        {
+          "Feature": "la",
+          "Value": 3,
+          "Contribution": 0.762461899,
+          "Label": "more lines added than baseline",
+          "Known": true
+        },
+        {
+          "Feature": "ld",
+          "Value": 1,
+          "Contribution": 0.173286795,
+          "Label": "more lines deleted than baseline",
+          "Known": true
+        },
+        {
+          "Feature": "nf",
+          "Value": 1,
+          "Contribution": 0.485203026,
+          "Label": "more files than baseline",
+          "Known": true
+        },
+        {
+          "Feature": "nd",
+          "Value": 1,
+          "Contribution": 0.207944154,
+          "Label": "more directories than baseline",
+          "Known": true
+        },
+        {
+          "Feature": "ns",
+          "Value": 1,
+          "Contribution": 0.173286795,
+          "Label": "more subsystems than baseline",
+          "Known": true
+        },
+        {
+          "Feature": "entropy",
+          "Value": 0,
+          "Contribution": 0,
+          "Label": "more scattered than baseline",
+          "Known": true
+        },
+        {
+          "Feature": "exp",
+          "Value": 0,
+          "Contribution": 0,
+          "Label": "exp (unknown)",
+          "Known": false
+        }
+      ],
+      "directives": [
+        {
+          "Code": "risk-governance",
+          "File": "src/main/java/com/acme/store/Store.java",
+          "Message": "src/main/java/com/acme/store/Store.java is governed by OKF-0000000C0J01 (decision, accepted): Store Decision"
+        },
+        {
+          "Code": "risk-missing-cochanges",
+          "File": "src/main/java/com/acme/store/Store.java",
+          "Message": "src/main/java/com/acme/store/Store.java usually changes with, but the change omits: src/main/java/com/acme/store/StoreConfig.java"
+        },
+        {
+          "Code": "risk-missing-tests",
+          "File": "src/main/java/com/acme/store/Store.java",
+          "Message": "src/main/java/com/acme/store/Store.java changed without a test (expected one of: src/main/java/com/acme/store/StoreTest.java) in the change"
+        },
+        {
+          "Code": "risk-will-break",
+          "File": "src/main/java/com/acme/store/Store.java",
+          "Message": "src/main/java/com/acme/store/Store.java is referenced by 2 file(s) outside the change: src/main/java/com/acme/app/App.java, src/test/java/com/acme/store/StoreTest.java"
+        }
+      ],
+      "features": {
+        "LA": 3,
+        "LD": 1,
+        "NF": 1,
+        "ND": 1,
+        "NS": 1,
+        "Entropy": 0,
+        "Exp": null,
+        "Author": "",
+        "Subject": "",
+        "Ref": "staged"
+      },
+      "ref": "staged"
+    },
+    "page": {
+      "limit": 20,
+      "returned": 5,
+      "total": 5,
+      "has_more": false
+    },
+    "provenance": {
+      "source": "live_analysis",
+      "provider": "builtin",
+      "revision": "bfa33fd1955890a2e0a7a2cfcb4f809abcaf49a2-dirty-c760db6fc915d647c7b77b5dae7006cb6c8115053e47a519e27d4f4f9df0a0d7",
+      "authority": "inferred",
+      "freshness": "fresh"
+    }
+  },
+  "_meta": {
+    "indexed_revision": "bfa33fd1955890a2e0a7a2cfcb4f809abcaf49a2-dirty-c760db6fc915d647c7b77b5dae7006cb6c8115053e47a519e27d4f4f9df0a0d7",
+    "live_head": "bfa33fd1955890a2e0a7a2cfcb4f809abcaf49a2",
+    "stale": false,
+    "index_age_seconds": 0,
+    "timing_ms": 0,
+    "evidence_basis": "live_git"
+  }
+}
