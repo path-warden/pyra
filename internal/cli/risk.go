@@ -9,8 +9,8 @@ import (
 
 	"github.com/chasedputnam/pyra/internal/changerisk"
 	"github.com/chasedputnam/pyra/internal/codeintel"
-	"github.com/chasedputnam/pyra/internal/config"
 	"github.com/chasedputnam/pyra/internal/store"
+	"github.com/chasedputnam/pyra/internal/trusted"
 )
 
 var riskCmd = &cobra.Command{
@@ -34,6 +34,7 @@ func init() {
 	riskCmd.Flags().Int("baseline", changerisk.DefaultBaseline, "Recent commits sampled for the repo-relative ranking")
 	riskCmd.Flags().String("ext", "", "Restrict counted files to these comma-separated suffixes (e.g. .go,.py)")
 	riskCmd.Flags().Bool("json", false, "Output the report as JSON")
+	riskCmd.Flags().String("config", "", "Read the configuration from this file and ignore the store's .okf/config.yaml")
 }
 
 func runRisk(cmd *cobra.Command, args []string) error {
@@ -51,10 +52,12 @@ func runRisk(cmd *cobra.Command, args []string) error {
 		}
 	}
 
-	cfg, err := config.Load(storeRoot)
+	configFile, _ := cmd.Flags().GetString("config")
+	inputs, err := trusted.Resolve(storeRoot, trusted.Source{ConfigFile: configFile})
 	if err != nil {
-		return err
+		return &ExitError{Code: 2, Err: err}
 	}
+	cfg := inputs.Config
 	// Load the store best-effort: risk works without Canon (governance simply
 	// yields nothing).
 	var st *store.Store

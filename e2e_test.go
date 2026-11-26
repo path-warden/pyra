@@ -1033,3 +1033,102 @@ func mcpOneCall(t *testing.T, env, args []string, tool string, arguments map[str
 		t.Fatalf("no successful answer to %s:\n%s\nstderr:\n%s", tool, stdout.String(), stderr.String())
 	}
 }
+
+// TestTrustedInputsJudgeTheChange runs the attack Requirement 1 exists to stop:
+// a change that weakens the enforcement policy and edits the Canon that governs
+// the code it changes. The plain gate is fooled, as a control; the gate with
+// --canon-ref, or with --config, judges the change by the trusted inputs
+// (OKF-GRGF6NN9NVWE REQ-101 to REQ-106).
+func TestTrustedInputsJudgeTheChange(t *testing.T) {
+	testkit.HermeticGit(t)
+	const strict = "enforcement:\n  blocking: [canon-governed-change]\n"
+	r := testkit.NewGitRepo(t)
+	r.Commit("trusted policy and Canon", map[string]string{
+		".gitignore":       ".pyra/\n",
+		".okf/config.yaml": strict,
+		"canon/store.md":   testkitDecision("store/store.go"),
+		"store/store.go":   "package store\n\nfunc Put() {}\n",
+	})
+	// The change: weaken the policy, stop the decision from citing the file,
+	// and change the governed file.
+	r.Write(map[string]string{
+		".okf/config.yaml": "enforcement:\n  disabled: [canon-governed-change]\n",
+		"canon/store.md":   testkitDecision("store/other.go"),
+	})
+	r.Stage(map[string]string{"store/store.go": "package store\n\nfunc Put() { _ = 1 }\n"})
+
+	gate := func(args ...string) (int, string) {
+		t.Helper()
+		out, err := exec.Command(testBinaryPath, append([]string{"gate", r.Root, "--diff", "--json"}, args...)...).CombinedOutput()
+		var exit *exec.ExitError
+		switch {
+		case err == nil:
+			return 0, string(out)
+		case errors.As(err, &exit):
+			return exit.ExitCode(), string(out)
+		default:
+			t.Fatalf("gate %v: %v", args, err)
+			return -1, ""
+		}
+	}
+
+	if code, out := gate(); code != 0 {
+		t.Fatalf("control: the plain gate should be fooled by the change and pass, got exit %d\n%s", code, out)
+	}
+	for _, mode := range [][]string{{"--canon-ref", "HEAD"}, {"--canon-ref", "HEAD", "--read-only"}} {
+		code, out := gate(mode...)
+		if code != 1 || !strings.Contains(out, `"code": "canon-governed-change"`) || !strings.Contains(out, `"path": "store/store.go"`) {
+			t.Fatalf("gate %v: exit %d, want 1 with a blocking canon-governed-change on store/store.go\n%s", mode, code, out)
+		}
+	}
+
+	// The materialized Canon is removed on every exit path, including the
+	// blocking one, where runGate calls os.Exit (REQ-705). A private TMPDIR
+	// shows what is left behind.
+	for _, mode := range [][]string{{"--canon-ref", "HEAD"}, {"--canon-ref", "HEAD", "--read-only"}, {"--canon-ref", "HEAD", "--files"}} {
+		tmp := t.TempDir()
+		args := append([]string{"gate", r.Root, "--diff", "--json"}, mode...)
+		if mode[len(mode)-1] == "--files" { // a passing run: no change source, corpus checks only
+			args = []string{"gate", r.Root, "--json", "--canon-ref", "HEAD"}
+		}
+		cmd := exec.Command(testBinaryPath, args...)
+		cmd.Env = append(os.Environ(), "TMPDIR="+tmp)
+		_, _ = cmd.CombinedOutput()
+		if entries, _ := os.ReadDir(tmp); len(entries) > 0 {
+			t.Errorf("pyra %v left %v in TMPDIR", args[1:], entries)
+		}
+	}
+
+	// --config alone: the working tree's Canon still cites a different file,
+	// so restore the citation and leave only the weakened policy.
+	r.Write(map[string]string{"canon/store.md": testkitDecision("store/store.go")})
+	if code, out := gate(); code != 0 {
+		t.Fatalf("control: the weakened policy should let the change pass, got exit %d\n%s", code, out)
+	}
+	policy := filepath.Join(t.TempDir(), "policy.yaml")
+	if err := os.WriteFile(policy, []byte(strict), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if code, out := gate("--config", policy); code != 1 || !strings.Contains(out, `"code": "canon-governed-change"`) {
+		t.Fatalf("gate --config: exit %d, want 1 under the caller's policy\n%s", code, out)
+	}
+
+	// Inputs Pyra cannot use exit 2 and never fall back to the working tree.
+	for _, tc := range []struct {
+		args []string
+		says string
+	}{
+		{[]string{"--canon-ref", "no-such-ref"}, "no-such-ref"},
+		{[]string{"--canon-ref", "HEAD", "--recursive"}, "--recursive"},
+		{[]string{"--config", filepath.Join(t.TempDir(), "missing.yaml")}, "--config"},
+	} {
+		if code, out := gate(tc.args...); code != 2 || !strings.Contains(out, tc.says) {
+			t.Errorf("gate %v: exit %d, want 2 naming %q\n%s", tc.args, code, tc.says, out)
+		}
+	}
+	out, err := exec.Command(testBinaryPath, "risk", "--store", r.Root, "--config", filepath.Join(t.TempDir(), "missing.yaml")).CombinedOutput()
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 2 {
+		t.Errorf("risk --config with a missing file: err = %v, want exit 2\n%s", err, out)
+	}
+}

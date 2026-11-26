@@ -53,8 +53,10 @@ type Item struct {
 
 // Store holds both tiers and the derived indexes built from them.
 type Store struct {
-	Root      string
-	Cfg       config.Config
+	Root string
+	Cfg  config.Config
+	// isolated disables ancestor-store resolution (see LoadIsolated).
+	isolated  bool
 	Canon     []Item
 	Reference []Item
 	Graph     *relate.Graph
@@ -76,6 +78,20 @@ type Hit struct {
 // Load reads both tiers from storeRoot and builds the derived indexes.
 func Load(storeRoot string, cfg config.Config) (*Store, error) {
 	s := &Store{Root: storeRoot, Cfg: cfg}
+	if err := s.build(); err != nil {
+		return nil, err
+	}
+	return s, nil
+}
+
+// LoadIsolated is Load without ancestor-store resolution: a relationship target
+// missing from storeRoot stays unresolved instead of being looked up in the
+// .okf stores of the directories above it. A store materialized from a trusted
+// commit into a temporary directory uses it, because the directories above a
+// temporary directory are not part of the repository, and anyone may write
+// them (OKF-GRGF6NN9NVWE REQ-102).
+func LoadIsolated(storeRoot string, cfg config.Config) (*Store, error) {
+	s := &Store{Root: storeRoot, Cfg: cfg, isolated: true}
 	if err := s.build(); err != nil {
 		return nil, err
 	}
@@ -363,6 +379,9 @@ func productText(p *model.Product) string {
 // store, the issue is cleared and ResolvedPath is set to the ancestor artifact's
 // path. This allows sub-module stores to reference Canon from parent stores.
 func (s *Store) resolveAncestorRefs() {
+	if s.isolated {
+		return
+	}
 	// Collect all unresolved target IDs first.
 	var unresolved []string
 	for i := range s.rels {

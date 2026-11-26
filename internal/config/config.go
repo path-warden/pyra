@@ -77,15 +77,21 @@ func Path(storeRoot string) string {
 // default configuration is returned. Any fields omitted in the file fall back to
 // their defaults so partial config files are valid.
 func Load(storeRoot string) (Config, error) {
-	cfg := Default()
 	data, err := os.ReadFile(Path(storeRoot))
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
-			return cfg, nil
+			return Default(), nil
 		}
-		return cfg, err
+		return Default(), err
 	}
+	return LoadBytes(data)
+}
 
+// LoadBytes parses configuration from data, as Load does from a file. It is
+// not tied to a path, so a caller can supply configuration from a trusted
+// source instead of the store being checked (OKF-GRGF6NN9NVWE REQ-101, REQ-103).
+func LoadBytes(data []byte) (Config, error) {
+	cfg := Default()
 	// Unmarshal onto the defaults so unspecified keys keep their default values.
 	if err := yaml.Unmarshal(data, &cfg); err != nil {
 		return Default(), err
