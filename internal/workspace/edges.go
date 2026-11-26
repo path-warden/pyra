@@ -6,13 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
 
 	"github.com/chasedputnam/pyra/internal/contracts"
+	"github.com/chasedputnam/pyra/internal/gitexec"
 	"github.com/chasedputnam/pyra/internal/intelligence"
 	"github.com/chasedputnam/pyra/internal/safepath"
 )
@@ -237,7 +237,7 @@ func uniqueStrings(s []string) []string {
 }
 
 func memberRevision(path string) string {
-	out, err := exec.Command("git", "-C", path, "rev-parse", "HEAD").Output()
+	out, err := gitexec.Runner{Dir: path}.Output("rev-parse", "HEAD")
 	if err != nil {
 		return ""
 	}

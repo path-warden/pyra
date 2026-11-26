@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -14,6 +13,7 @@ import (
 
 	"github.com/chasedputnam/pyra/internal/canon/model"
 	"github.com/chasedputnam/pyra/internal/contracts"
+	"github.com/chasedputnam/pyra/internal/gitexec"
 	"github.com/chasedputnam/pyra/internal/sarif"
 	"github.com/chasedputnam/pyra/internal/workspace"
 )
@@ -182,7 +182,7 @@ func validRevision(rev string) error {
 
 // gitShow reads path at rev in dir; nil when absent.
 func gitShow(dir, rev, path string) []byte {
-	out, err := exec.Command("git", "-C", dir, "show", rev+":"+path).Output()
+	out, err := gitexec.Runner{Dir: dir}.Output("show", rev+":"+path)
 	if err != nil {
 		return nil
 	}
@@ -236,7 +236,7 @@ func workspaceBreaking(ctx context.Context, root, repo, base, head, spec string)
 				set[c.File] = true
 			}
 		}
-		if out, err := exec.Command("git", "-C", member.Path, "ls-tree", "-r", "--name-only", base).Output(); err == nil {
+		if out, err := (gitexec.Runner{Dir: member.Path}).Output("ls-tree", "-r", "--name-only", base); err == nil {
 			for _, p := range strings.Split(strings.TrimSpace(string(out)), "\n") {
 				if isSpecName(p) {
 					set[p] = true

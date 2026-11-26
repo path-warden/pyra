@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -16,6 +15,7 @@ import (
 
 	"github.com/chasedputnam/pyra/internal/codegraph"
 	"github.com/chasedputnam/pyra/internal/codeintel"
+	"github.com/chasedputnam/pyra/internal/gitexec"
 	"github.com/chasedputnam/pyra/internal/gitint"
 	"github.com/chasedputnam/pyra/internal/indexing"
 	"github.com/chasedputnam/pyra/internal/patchcheck"
@@ -571,16 +571,15 @@ func snapshotTarget(cands []indexing.SymbolFact, file string) (string, string) {
 	return cands[len(cands)-1].ID, codegraph.OriginNameAmbiguous
 }
 func gitRevision(root string) string {
-	c := exec.Command("git", "-C", root, "rev-parse", "HEAD")
-	b, e := c.Output()
+	git := gitexec.Runner{Dir: root}
+	b, e := git.Output("rev-parse", "HEAD")
 	if e != nil {
 		return "working-tree"
 	}
 	rev := strings.TrimSpace(string(b))
 	// Pyra's own state directory is excluded: publishing a snapshot must not
 	// make that snapshot look stale.
-	d := exec.Command("git", "-C", root, "status", "--porcelain", "--", ".", ":(exclude).pyra")
-	sb, e := d.Output()
+	sb, e := git.Output("status", "--porcelain", "--", ".", ":(exclude).pyra")
 	if e == nil && len(sb) > 0 {
 		h := sha256.Sum256(sb)
 		rev += "-dirty-" + hex.EncodeToString(h[:])

@@ -5,11 +5,11 @@
 package recency
 
 import (
-	"os/exec"
 	"strings"
 	"time"
 
 	"github.com/chasedputnam/pyra/internal/canon/model"
+	"github.com/chasedputnam/pyra/internal/gitexec"
 )
 
 // Provider returns last-modified times for artifact paths.
@@ -47,7 +47,7 @@ func (g *GitProvider) Advisory() (model.Issue, bool) {
 // LastModified returns the git commit time of path, or its mtime as a fallback.
 func (g *GitProvider) LastModified(path string) (time.Time, bool) {
 	if g.gitOK {
-		out, err := exec.Command("git", "-C", g.root, "log", "-1", "--format=%cI", "--", path).Output()
+		out, err := gitexec.Runner{Dir: g.root}.Output("log", "-1", "--format=%cI", "--", path)
 		if err == nil {
 			s := strings.TrimSpace(string(out))
 			if s != "" {
@@ -61,9 +61,9 @@ func (g *GitProvider) LastModified(path string) (time.Time, bool) {
 }
 
 func gitRepoAvailable(root string) bool {
-	if _, err := exec.LookPath("git"); err != nil {
+	if !gitexec.Available() {
 		return false
 	}
-	out, err := exec.Command("git", "-C", root, "rev-parse", "--is-inside-work-tree").Output()
+	out, err := gitexec.Runner{Dir: root}.Output("rev-parse", "--is-inside-work-tree")
 	return err == nil && strings.TrimSpace(string(out)) == "true"
 }

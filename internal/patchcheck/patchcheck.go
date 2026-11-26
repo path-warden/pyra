@@ -4,14 +4,15 @@ package patchcheck
 
 import (
 	"bytes"
+	stdcontext "context"
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 
 	"github.com/chasedputnam/pyra/internal/codeintel"
+	"github.com/chasedputnam/pyra/internal/gitexec"
 )
 
 const context = 3
@@ -180,8 +181,7 @@ func Verify(root, diff string) error {
 	if strings.TrimSpace(diff) == "" {
 		return errors.New("empty patch")
 	}
-	gitBin, err := exec.LookPath("git")
-	if err != nil {
+	if !gitexec.Available() {
 		return ErrGitUnavailable
 	}
 	dir, err := os.MkdirTemp("", "pyra-patch-*")
@@ -193,9 +193,8 @@ func Verify(root, diff string) error {
 	if err := os.WriteFile(patchFile, []byte(diff), 0o600); err != nil {
 		return err
 	}
-	cmd := exec.Command(gitBin, "apply", "--check", patchFile)
-	cmd.Dir = root
-	cmd.Env = append(os.Environ(), "GIT_INDEX_FILE="+filepath.Join(dir, "index"), "GIT_OPTIONAL_LOCKS=0")
+	git := gitexec.Runner{Dir: root, Env: []string{"GIT_INDEX_FILE=" + filepath.Join(dir, "index")}}
+	cmd := git.Command(stdcontext.Background(), "apply", "--check", patchFile)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
