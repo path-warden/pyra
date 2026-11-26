@@ -1277,3 +1277,50 @@ func TestTestMappingThroughTheCLI(t *testing.T) {
 		t.Errorf("without the rule, .sail needs no test: exit %d\n%s", code, out)
 	}
 }
+
+// TestEvidenceThroughTheCLI: a blocking gate writes its evidence before it
+// exits, a read-only gate writes the evidence and nothing else, and misused
+// evidence flags exit with status 2 (OKF-GRGF6NN9NVWE REQ-302, REQ-702).
+func TestEvidenceThroughTheCLI(t *testing.T) {
+	testkit.HermeticGit(t)
+	r := testkit.NewGitRepo(t)
+	r.Commit("seed", map[string]string{
+		".gitignore":       ".pyra/\n",
+		".okf/config.yaml": "enforcement:\n  blocking: [canon-governed-change]\n",
+		"canon/store.md":   testkitDecision("store/store.go"),
+		"store/store.go":   "package store\n\nfunc Put() {}\n",
+	})
+	r.Stage(map[string]string{"store/store.go": "package store\n\nfunc Put() { _ = 1 }\n"})
+	before := treeDigest(t, r.Root)
+	out := filepath.Join(t.TempDir(), "evidence.json")
+
+	cmd := exec.Command(testBinaryPath, "gate", r.Root, "--diff", "--evidence", out, "--read-only")
+	cmd.Env = append(os.Environ(), "PYRA_STATE_DIR="+t.TempDir())
+	_, err := cmd.CombinedOutput()
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 1 {
+		t.Fatalf("blocking gate: err = %v, want exit 1", err)
+	}
+	data, rerr := os.ReadFile(out)
+	if rerr != nil || !strings.Contains(string(data), `"passed": false`) || !strings.Contains(string(data), `"blocking": 1`) {
+		t.Fatalf("a blocking gate must still write its evidence: %v\n%s", rerr, data)
+	}
+	if _, err := os.Stat(out + ".pyra-tmp"); err == nil {
+		t.Error("the temporary evidence file was left behind")
+	}
+	if after := treeDigest(t, r.Root); after != before {
+		t.Fatal("a read-only gate with --evidence changed the repository")
+	}
+
+	for _, args := range [][]string{
+		{"--evaluation-time", "2026-11-27T10:00:00Z"},
+		{"--evidence", out, "--evaluation-time", "yesterday"},
+		{"--evidence", out, "--recursive"},
+	} {
+		c := exec.Command(testBinaryPath, append([]string{"gate", r.Root}, args...)...)
+		msg, err := c.CombinedOutput()
+		if !errors.As(err, &exit) || exit.ExitCode() != 2 {
+			t.Errorf("gate %v: err = %v, want exit 2\n%s", args, err, msg)
+		}
+	}
+}

@@ -157,6 +157,10 @@ type Runner struct {
 	// hardened environment, so a caller must never fill them from repository
 	// content.
 	Env []string
+	// Config holds extra "key=value" settings passed as -c after the
+	// hardening, such as an output setting a caller pins. They must never
+	// come from repository content either.
+	Config []string
 }
 
 // Command returns an unstarted git command with the hardened arguments,
@@ -168,6 +172,9 @@ func (r Runner) Command(ctx context.Context, args ...string) (*exec.Cmd, error) 
 	overrides, err := r.filterOverrides(ctx)
 	if err != nil {
 		return nil, err
+	}
+	for _, kv := range r.Config {
+		overrides = append(overrides, "-c", kv)
 	}
 	cmd := exec.CommandContext(ctx, "git", build(r.Dir, overrides, args)...)
 	cmd.Env = Environ(r.Env...)

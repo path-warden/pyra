@@ -65,6 +65,22 @@ jobs:
           path: dist
           merge-multiple: true
 
+      # A caller that pins a Pyra release verifies the binary against this file
+      # (OKF-GRGF6NN9NVWE REQ-308).
+      - name: Write SHA256SUMS
+        working-directory: dist
+        run: |
+          sha256sum pyra-* > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Verify SHA256SUMS
+        working-directory: dist
+        run: |
+          sha256sum --check --strict SHA256SUMS
+          # Every build in the matrix must be covered, and nothing else listed.
+          test "$(wc -l < SHA256SUMS)" -eq 6
+          for f in pyra-*; do grep -q "  $f\$" SHA256SUMS || { echo "missing $f"; exit 1; }; done
+
       - name: Create Release
         uses: softprops/action-gh-release@v3
         with:

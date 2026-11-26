@@ -107,6 +107,7 @@ func runCompat(t *testing.T, args []string) string {
 	for _, cmd := range []*cobra.Command{gateCmd, riskCmd, rulesCmd} {
 		resetFlags(t, cmd)
 	}
+	resetFlags(t, rootCmd) // persistent flags such as --read-only
 	rootCmd.SetArgs(args)
 	var err error
 	out := captureStdout(t, func() { err = rootCmd.Execute() })

@@ -6,8 +6,11 @@
 package canon
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"github.com/chasedputnam/pyra/internal/canon/artifacts"
@@ -42,34 +45,16 @@ var reserved = map[string]bool{"index.md": true, "log.md": true}
 func LoadCorpus(storeRoot string, cfg config.Config) ([]Artifact, error) {
 	reg := artifacts.Default()
 	var out []Artifact
-
-	for _, root := range cfg.CanonRoots {
-		dir := filepath.Join(storeRoot, root)
-		info, err := os.Stat(dir)
-		if err != nil || !info.IsDir() {
-			continue // a configured-but-absent canon root is not an error
+	err := walkCorpus(storeRoot, cfg, func(path string) error {
+		art, lerr := loadArtifact(storeRoot, path, reg)
+		if lerr != nil {
+			return lerr
 		}
-		err = filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
-			if err != nil {
-				return err
-			}
-			if d.IsDir() {
-				return nil
-			}
-			name := strings.ToLower(d.Name())
-			if !strings.HasSuffix(name, ".md") || reserved[name] {
-				return nil
-			}
-			art, lerr := loadArtifact(storeRoot, path, reg)
-			if lerr != nil {
-				return lerr
-			}
-			out = append(out, art)
-			return nil
-		})
-		if err != nil {
-			return nil, err
-		}
+		out = append(out, art)
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	return out, nil
 }
@@ -162,4 +147,64 @@ func frontmatterBytes(raw []byte) ([]byte, bool) {
 		}
 	}
 	return nil, false
+}
+
+// walkCorpus calls fn for every file LoadCorpus loads: each Markdown file under
+// the configured Canon roots, except the reserved names, in walk order.
+func walkCorpus(storeRoot string, cfg config.Config, fn func(path string) error) error {
+	for _, root := range cfg.CanonRoots {
+		dir := filepath.Join(storeRoot, root)
+		info, err := os.Stat(dir)
+		if err != nil || !info.IsDir() {
+			continue // a configured-but-absent canon root is not an error
+		}
+		err = filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if d.IsDir() {
+				return nil
+			}
+			name := strings.ToLower(d.Name())
+			if !strings.HasSuffix(name, ".md") || reserved[name] {
+				return nil
+			}
+			return fn(path)
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// CorpusDigest returns the canonical digest of the Canon at storeRoot and the
+// number of files it covers (OKF-GRGF6NN9NVWE REQ-303, design 4.2): the SHA-256
+// of one line per file LoadCorpus loads, "<path>\x00<hex SHA-256 of its
+// bytes>\n", with the path store-relative and slash-separated, sorted by path.
+// A working tree and a commit holding the same Canon give the same digest.
+func CorpusDigest(storeRoot string, cfg config.Config) (string, int, error) {
+	var lines []string
+	err := walkCorpus(storeRoot, cfg, func(path string) error {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(storeRoot, path)
+		if err != nil {
+			return err
+		}
+		sum := sha256.Sum256(data)
+		lines = append(lines, filepath.ToSlash(rel)+"\x00"+hex.EncodeToString(sum[:])+"\n")
+		return nil
+	})
+	if err != nil {
+		return "", 0, err
+	}
+	sort.Strings(lines)
+	h := sha256.New()
+	for _, l := range lines {
+		h.Write([]byte(l))
+	}
+	return hex.EncodeToString(h.Sum(nil)), len(lines), nil
 }
