@@ -8,6 +8,7 @@ import (
 
 	"github.com/chasedputnam/pyra/internal/canon/model"
 	"github.com/chasedputnam/pyra/internal/codeintel"
+	"github.com/chasedputnam/pyra/internal/gitexec"
 	"github.com/chasedputnam/pyra/internal/gitint"
 	"github.com/chasedputnam/pyra/internal/store"
 )
@@ -23,6 +24,10 @@ type Options struct {
 	Baseline int      // recent commits for ranking
 	Window   int      // history window for the gitint substrate
 	Exts     []string // restrict counted files to these suffixes
+	// HistoryRepo, when set, is a clone whose history the baseline, the
+	// co-change partners, and author experience are read from, while the
+	// change itself is still read from the store (OKF-GRGF6NN9NVWE REQ-503).
+	HistoryRepo string
 }
 
 func (o Options) withDefaults() Options {
@@ -46,15 +51,47 @@ type Report struct {
 	Directives  []Finding      `json:"directives"`
 	Features    ChangeFeatures `json:"features"`
 	Ref         string         `json:"ref"`
+	// History describes the history the change was ranked against. It is not
+	// in `pyra risk --json`, whose output must not change; the evidence
+	// document reports it (REQ-505).
+	History HistoryStatus `json:"-"`
 }
 
 // Assess scores a change and assembles its report. It is deterministic and
 // offline. When repo is not a git repository it degrades to diff-only metrics
 // (no ranking, no co-change), rather than failing.
+//
+// When the history is incomplete, a shallow clone or a partial clone that lacks
+// the objects history reads need, it skips the ranking and the co-change
+// partners, scores author experience as unknown for a shallow clone, and
+// reports risk-insufficient-history. When the change itself cannot be read, it
+// returns ErrUnreadableChange instead of scoring an empty change. With
+// Options.HistoryRepo, a commit the history repository lacks is a
+// *HistoryRepoError.
 func Assess(repo, storeRoot string, ch Change, st *store.Store, ops *codeintel.Ops, cfg Options) (Report, error) {
 	opts := cfg.withDefaults()
 
-	features, changed := ch.Extract(repo, opts.Exts)
+	hist, source, histCh, walkFrom := repo, "store", ch, ""
+	anchor, exclude := ch.Anchor()
+	if opts.HistoryRepo != "" {
+		resolved, from, err := historyRevisions(repo, opts.HistoryRepo, ch)
+		if err != nil {
+			return Report{}, err
+		}
+		hist, source, histCh, anchor, walkFrom = opts.HistoryRepo, "history_repo", resolved, from, from
+		if ch.Mode == ModeCommit {
+			exclude = resolved.SHA
+		}
+	}
+	features, changed, err := histCh.extract(repo, hist, opts.Exts, true)
+	if err != nil {
+		return Report{}, err
+	}
+	features.Ref = ch.label()
+	status := probeHistory(hist, source)
+	if status.Shallow {
+		features.Exp = nil // a truncated history undercounts the author's commits
+	}
 	raw := ScoreChange(features)
 
 	rep := Report{
@@ -67,8 +104,15 @@ func Assess(repo, storeRoot string, ch Change, st *store.Store, ops *codeintel.O
 
 	// Repo-relative ranking, using exp-unknown scores on both sides (like-with-
 	// like). Skipped entirely when there is no git history to sample.
-	anchor, exclude := ch.Anchor()
-	baseline := BaselineScores(repo, anchor, opts.Baseline, opts.Exts, exclude)
+	var baseline []float64
+	if !status.Insufficient() {
+		var berr error
+		baseline, berr = baselineScores(hist, anchor, opts.Baseline, opts.Exts, exclude)
+		if gitexec.IsMissingObjects(berr) {
+			status.Partial = true
+		}
+		status.Sampled = len(baseline)
+	}
 	if len(baseline) > 0 {
 		norm := NewNormalizer(baseline)
 		rankless := features
@@ -92,10 +136,21 @@ func Assess(repo, storeRoot string, ch Change, st *store.Store, ops *codeintel.O
 	graph := buildCodeGraph(ops, storeRoot)
 	directives = append(directives, willBreakDirectives(graph, changed, changeSet)...)
 
-	if h, ok := gitint.New(repo, opts.Window); ok {
-		directives = append(directives, missingCoChangeDirectives(h, graph, changed, changeSet)...)
+	if !status.Insufficient() {
+		h, herr := gitint.NewAt(hist, opts.Window, walkFrom)
+		switch {
+		case herr == nil:
+			directives = append(directives, missingCoChangeDirectives(h, graph, changed, changeSet)...)
+		case gitexec.IsMissingObjects(herr):
+			status.Partial = true
+		}
 	}
 	directives = append(directives, governanceDirectives(st, ops, changed)...)
+	if status.Insufficient() {
+		rep.Percentile, rep.RankKnown, rep.Priority = 0, false, ""
+		directives = append(directives, insufficientFinding(status))
+	}
+	rep.History = status
 
 	sortFindings(directives)
 	rep.Directives = directives
@@ -114,6 +169,9 @@ func (r Report) HeadlineText() string {
 	if r.RankKnown {
 		return fmt.Sprintf("%s (%.0fth pct of this repo) — raw %.1f/10 (uncalibrated)",
 			r.Priority, r.Percentile, r.Score)
+	}
+	if r.History.Insufficient() {
+		return fmt.Sprintf("ranking unavailable (incomplete history: %s) — raw %.1f/10 (uncalibrated)", r.History.Reason(), r.Score)
 	}
 	return fmt.Sprintf("ranking unavailable (too few commits) — raw %.1f/10 (uncalibrated)", r.Score)
 }

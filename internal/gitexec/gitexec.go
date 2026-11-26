@@ -227,3 +227,19 @@ func wrap(args []string, err error) error {
 	}
 	return e
 }
+
+// IsMissingObjects reports whether err is a git read that failed because the
+// repository lacks objects it needs, as a partial clone does once lazy fetching
+// is disabled (REQ-203). Pyra never fills the gap from the network.
+func IsMissingObjects(err error) bool {
+	var e *Error
+	if !errors.As(err, &e) {
+		return false
+	}
+	for _, sign := range []string{"could not fetch", "lazy fetching disabled", "unable to read", "missing blob", "bad object"} {
+		if strings.Contains(e.Stderr, sign) {
+			return true
+		}
+	}
+	return false
+}

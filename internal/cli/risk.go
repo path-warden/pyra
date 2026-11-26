@@ -34,6 +34,7 @@ func init() {
 	riskCmd.Flags().Int("baseline", changerisk.DefaultBaseline, "Recent commits sampled for the repo-relative ranking")
 	riskCmd.Flags().String("ext", "", "Restrict counted files to these comma-separated suffixes (e.g. .go,.py)")
 	riskCmd.Flags().Bool("json", false, "Output the report as JSON")
+	riskCmd.Flags().String("history-repo", "", "Read the baseline, co-change partners, and author experience from this full clone instead of the store")
 	riskCmd.Flags().String("config", "", "Read the configuration from this file and ignore the store's .okf/config.yaml")
 }
 
@@ -67,10 +68,15 @@ func runRisk(cmd *cobra.Command, args []string) error {
 	}
 	ops := codeintel.NewOps(nil, storeRoot)
 
+	historyRepo, _ := cmd.Flags().GetString("history-repo")
 	rep, err := changerisk.Assess(storeRoot, storeRoot, ch, st, ops, changerisk.Options{
-		Baseline: baseline,
-		Exts:     splitList(extStr),
+		Baseline:    baseline,
+		Exts:        splitList(extStr),
+		HistoryRepo: historyRepo,
 	})
+	if cannotEvaluate(err) {
+		return &ExitError{Code: 2, Err: err}
+	}
 	if err != nil {
 		return err
 	}

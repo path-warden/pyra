@@ -687,7 +687,7 @@ In rough order of use. Store-scoped commands default to the current directory (`
 
 | Command | Purpose |
 |---|---|
-| `pyra gate [store]` | Run the unified authority gate (validate + relationships + policy). Exits non-zero on any blocking finding. Flags: `--json`, `--sarif`; change-aware: `--diff` (staged), `--since <ref>`, `--range <base>..<head>`, `--changed <a,b>`; change-risk: `--risk`; trusted inputs: `--config <file>`, `--canon-ref <commit>`. `--range` cannot be combined with another change source, and a range that does not name two commits exits with status 2. |
+| `pyra gate [store]` | Run the unified authority gate (validate + relationships + policy). Exits non-zero on any blocking finding. Flags: `--json`, `--sarif`; change-aware: `--diff` (staged), `--since <ref>`, `--range <base>..<head>`, `--changed <a,b>`; change-risk: `--risk`; trusted inputs: `--config <file>`, `--canon-ref <commit>`; history: `--history-repo <path>`. `--range` cannot be combined with another change source, and a range that does not name two commits exits with status 2. |
 | `pyra risk [commit \| base..head]` | Score a change for defect risk (repo-relative ranking + PR directives). No arg scores the staged diff. Flags: `--store`, `--baseline`, `--ext`, `--json`. |
 | `pyra relationships [store]` | Report and validate the typed relationship graph. Flags: `--validate`, `--summary`, `--json`. |
 
@@ -1079,6 +1079,21 @@ pyra risk --store . --config policy.yaml --json
 With `--canon-ref`, Pyra copies every file under the Canon roots at that commit into a private temporary directory and loads Canon from there, without checking anything out and without looking at the directories above it. The change, its code, and the symbols Canon cites are still read from the working tree, so drift is measured against the change. A symbolic link, a submodule, or a path that is not a plain relative path under a Canon root at that commit is not loaded, and is reported as the blocking finding `canon-ref-unsafe-entry`.
 
 Neither flag ever falls back to the working tree. A commit that does not exist, a `--config` file that cannot be read, or `--recursive` combined with either flag (sub-stores are configured from the working tree) ends the run with exit status 2.
+
+### Shallow and partial clones
+
+Change risk ranks a change against the repository's own recent history, and reads co-change partners and author experience from it. A pipeline often has only a shallow clone (`--depth`) or a partial clone (`--filter=blob:none`), and Pyra never fetches the missing history.
+
+- In a **shallow clone**, `pyra risk` and `pyra gate --risk` report the advisory finding `risk-insufficient-history` (reason `shallow`), leave the ranking unavailable, skip co-change partners, and score author experience as unknown.
+- In a **partial clone**, they report the same finding with reason `partial`. Pyra recognizes a partial clone from its configuration, and also from any history read that fails for lack of objects.
+- When the change itself cannot be read, such as a commit whose parent's files a partial clone lacks, the run ends with exit status 2. Pyra does not score an empty change.
+
+**`--history-repo <path>`** (on `pyra gate` and `pyra risk`) reads the baseline, co-change partners, and author experience from a full clone at `<path>`, while the change is still read from the store. Pyra resolves the change's revisions to commit IDs in the store, so `HEAD~1` means the same commit in both. If the history repository does not contain one of them, the run ends with exit status 2 and names the commit.
+
+```sh
+pyra gate . --diff --risk --history-repo /srv/full-clone --read-only
+pyra risk --store . --json --history-repo /srv/full-clone
+```
 
 ---
 

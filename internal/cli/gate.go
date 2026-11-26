@@ -55,6 +55,7 @@ func init() {
 	gateCmd.Flags().Bool("risk", false, "Also score the change for defect risk (implies change-aware; staged by default)")
 	gateCmd.Flags().Bool("recursive", false, "Also gate nested sub-module stores (directories with their own .okf/config.yaml)")
 	gateCmd.Flags().String("config", "", "Read the configuration from this file and ignore the store's .okf/config.yaml")
+	gateCmd.Flags().String("history-repo", "", "With --risk, read the baseline, co-change partners, and author experience from this full clone instead of the store")
 	gateCmd.Flags().String("canon-ref", "", "Read Canon, and the configuration unless --config is given, from the git objects of this commit instead of the working tree")
 }
 
@@ -135,9 +136,9 @@ func runGate(cmd *cobra.Command, args []string) error {
 		// --risk with no explicit source defaults to the staged diff.
 		src, on = changegate.Source{Kind: changegate.SourceStaged}, true
 	}
-	res, changedCount, err := computeGateWith(storeRoot, inputs, src, on, risk)
-	var rangeErr *changegate.RangeError
-	if errors.As(err, &rangeErr) {
+	historyRepo, _ := cmd.Flags().GetString("history-repo")
+	res, changedCount, err := computeGateWith(storeRoot, inputs, src, on, risk, changerisk.Options{HistoryRepo: historyRepo})
+	if cannotEvaluate(err) {
 		return &ExitError{Code: 2, Err: err} // could not evaluate, not a failed check
 	}
 	if err != nil {
@@ -183,7 +184,16 @@ func runGate(cmd *cobra.Command, args []string) error {
 // changed files (-1 when the mode is off). This is the testable core of runGate,
 // separated from rendering and os.Exit.
 func computeGate(storeRoot string, cfg config.Config, src changegate.Source, on, risk bool) (gate.Result, int, error) {
-	return computeGateWith(storeRoot, trusted.Resolved{Config: cfg, CanonRoot: storeRoot, CanonFrom: "worktree"}, src, on, risk)
+	return computeGateWith(storeRoot, trusted.Resolved{Config: cfg, CanonRoot: storeRoot, CanonFrom: "worktree"}, src, on, risk, changerisk.Options{})
+}
+
+// cannotEvaluate reports an error that means Pyra could not evaluate the change
+// as asked, which exits with status 2: a range that names no commits, a change
+// the repository cannot read, or a history repository without its commits.
+func cannotEvaluate(err error) bool {
+	var rangeErr *changegate.RangeError
+	var histErr *changerisk.HistoryRepoError
+	return errors.As(err, &rangeErr) || errors.As(err, &histErr) || errors.Is(err, changerisk.ErrUnreadableChange)
 }
 
 // computeGateWith is computeGate with resolved inputs. Canon and the corpus
@@ -191,7 +201,7 @@ func computeGate(storeRoot string, cfg config.Config, src changegate.Source, on,
 // trusted commit's Canon under --canon-ref. The change, its code, and the
 // symbols Canon cites are read from storeRoot, so drift is measured against
 // the change (OKF-GRGF6NN9NVWE REQ-107).
-func computeGateWith(storeRoot string, inputs trusted.Resolved, src changegate.Source, on, risk bool) (gate.Result, int, error) {
+func computeGateWith(storeRoot string, inputs trusted.Resolved, src changegate.Source, on, risk bool, riskOpts changerisk.Options) (gate.Result, int, error) {
 	cfg := inputs.Config
 	res, err := gate.Run(inputs.CanonRoot, cfg)
 	if err != nil {
@@ -220,7 +230,7 @@ func computeGateWith(storeRoot string, inputs trusted.Resolved, src changegate.S
 	res = res.Merge(gate.ApplyPolicy(cfg, changegate.Evaluate(st, ops, files)))
 
 	if risk {
-		rep, err := changerisk.Assess(storeRoot, storeRoot, riskChange(src), st, ops, changerisk.Options{})
+		rep, err := changerisk.Assess(storeRoot, storeRoot, riskChange(src), st, ops, riskOpts)
 		if err != nil {
 			return gate.Result{}, -1, err
 		}

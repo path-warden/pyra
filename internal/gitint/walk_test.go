@@ -66,8 +66,8 @@ func TestWalk_AsOfIsHeadCommitTime(t *testing.T) {
 	gitT(t, root, "add", ".")
 	commitAt(t, root, "c2", 1700000500) // HEAD
 
-	recs, asOf, capped, ok := walk(root, 100)
-	if !ok {
+	recs, asOf, capped, err := walk(root, 100, "")
+	if err != nil {
 		t.Fatal("walk should succeed in a git repo")
 	}
 	if len(recs) != 2 {
@@ -89,8 +89,8 @@ func TestWalk_CapFlag(t *testing.T) {
 		gitT(t, root, "add", ".")
 		commitAt(t, root, "c", int64(1700000000+i))
 	}
-	_, _, capped, ok := walk(root, 2) // window smaller than history
-	if !ok {
+	_, _, capped, err := walk(root, 2, "") // window smaller than history
+	if err != nil {
 		t.Fatal("walk ok")
 	}
 	if !capped {
@@ -99,7 +99,7 @@ func TestWalk_CapFlag(t *testing.T) {
 }
 
 func TestWalk_NonGit(t *testing.T) {
-	if _, _, _, ok := walk(t.TempDir(), 100); ok {
-		t.Error("walk in a non-git dir should return ok=false")
+	if _, _, _, err := walk(t.TempDir(), 100, ""); err == nil {
+		t.Error("walk in a non-git dir should return an error")
 	}
 }

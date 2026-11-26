@@ -1,6 +1,10 @@
 package changerisk
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/chasedputnam/pyra/internal/gitexec"
+)
 
 // BaselineScores scores the repo's recent commits to build a local risk
 // distribution for repo-relative ranking. It uses one `git log --numstat` call
@@ -11,7 +15,19 @@ import "strings"
 // is like-with-like — a diff-shape percentile within this repo. excludeSHA drops
 // the target from its own baseline (short or full sha).
 func BaselineScores(root, anchor string, limit int, exts []string, excludeSHA string) []float64 {
-	out := git(root, "log", "-n"+itoa(limit), "--no-merges", "--no-renames", "--format=%x1e%H", "--numstat", anchor)
+	scores, _ := baselineScores(root, anchor, limit, exts, excludeSHA)
+	return scores
+}
+
+// baselineScores is BaselineScores that returns the failed git read, so a
+// caller can tell a repository with no history from one whose history it
+// cannot read.
+func baselineScores(root, anchor string, limit int, exts []string, excludeSHA string) ([]float64, error) {
+	raw, err := gitexec.Runner{Dir: root}.Output("log", "-n"+itoa(limit), "--no-merges", "--no-renames", "--format=%x1e%H", "--numstat", anchor, "--")
+	if err != nil {
+		return nil, err
+	}
+	out := string(raw)
 	var scores []float64
 	for _, block := range strings.Split(out, "\x1e") {
 		lines := strings.Split(strings.TrimSpace(block), "\n")
@@ -29,7 +45,7 @@ func BaselineScores(root, anchor string, limit int, exts []string, excludeSHA st
 		f := featuresFromChanges(changes, nil, "", "", sha) // exp unknown, like-with-like
 		scores = append(scores, ScoreChange(f).Score)
 	}
-	return scores
+	return scores, nil
 }
 
 func itoa(n int) string {
