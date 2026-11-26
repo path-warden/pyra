@@ -40,6 +40,7 @@ func (f Finding) toIssue() model.Issue {
 		Code:     f.Code,
 		Message:  f.message(),
 		Path:     f.File,
+		Facts:    &model.Facts{File: f.File, Artifact: f.Artifact, Symbol: f.Symbol},
 	}
 }
 

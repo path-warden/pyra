@@ -221,6 +221,10 @@ func (r Report) Issues() []model.Issue {
 			Code:     d.Code,
 			Message:  d.Message,
 			Path:     d.File,
+			Facts: &model.Facts{
+				File: d.File, ExpectedTest: d.ExpectedTest, Reason: d.Reason, Artifact: d.Artifact,
+				Partners: d.Partners, Dependents: d.Dependents, Count: d.Count,
+			},
 		})
 	}
 	return out

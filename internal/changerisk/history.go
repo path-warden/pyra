@@ -149,7 +149,8 @@ func insufficientFinding(h HistoryStatus) Finding {
 		why = "a partial clone that lacks the objects its history needs, which Pyra does not fetch"
 	}
 	return Finding{
-		Code: CodeInsufficientHistory,
+		Code:   CodeInsufficientHistory,
+		Reason: h.Reason(),
 		Message: fmt.Sprintf("change-risk history is incomplete (%s): the repository is %s, so the repo-relative ranking, co-change partners, and author experience are unavailable; pass --history-repo with a full clone",
 			h.Reason(), why),
 	}

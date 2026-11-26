@@ -38,6 +38,13 @@ type Finding struct {
 	// It is not in `pyra risk --json`, whose output must not change (REQ-1601);
 	// the evidence document reports it.
 	ExpectedTest string `json:"-"`
+	// The rest are the finding's typed facts for the evidence document, also
+	// kept out of `pyra risk --json` (REQ-403).
+	Partners   []string `json:"-"` // co-change partners the change left out
+	Dependents []string `json:"-"` // files outside the change that reference it, capped
+	Count      int      `json:"-"` // the uncapped number of dependents
+	Artifact   string   `json:"-"` // the governing Canon ID
+	Reason     string   `json:"-"` // why history is insufficient
 }
 
 // missingTestsDirectives flags changed source files whose conventional test file
@@ -147,9 +154,11 @@ func willBreakDirectives(g *codeGraph, changed []string, changeSet map[string]bo
 			list = list[:maxDependents]
 		}
 		out = append(out, Finding{
-			Code:    CodeWillBreak,
-			File:    f,
-			Message: fmt.Sprintf("%s is referenced by %d file(s) outside the change: %s", f, len(deps), strings.Join(list, ", ")),
+			Code:       CodeWillBreak,
+			File:       f,
+			Message:    fmt.Sprintf("%s is referenced by %d file(s) outside the change: %s", f, len(deps), strings.Join(list, ", ")),
+			Dependents: list,
+			Count:      len(deps),
 		})
 	}
 	return out
@@ -184,9 +193,10 @@ func missingCoChangeDirectives(h *gitint.History, g *codeGraph, changed []string
 			continue
 		}
 		out = append(out, Finding{
-			Code:    CodeMissingCoChg,
-			File:    f,
-			Message: fmt.Sprintf("%s usually changes with, but the change omits: %s", f, strings.Join(absent, ", ")),
+			Code:     CodeMissingCoChg,
+			File:     f,
+			Message:  fmt.Sprintf("%s usually changes with, but the change omits: %s", f, strings.Join(absent, ", ")),
+			Partners: absent,
 		})
 	}
 	return out
@@ -203,11 +213,11 @@ func governanceDirectives(st *store.Store, ops *codeintel.Ops, files []string) [
 		if iss.Code != changegate.CodeGovernedChange {
 			continue
 		}
-		out = append(out, Finding{
-			Code:    CodeGovernanceRisk,
-			File:    iss.Path,
-			Message: iss.Message,
-		})
+		f := Finding{Code: CodeGovernanceRisk, File: iss.Path, Message: iss.Message}
+		if iss.Facts != nil {
+			f.Artifact = iss.Facts.Artifact
+		}
+		out = append(out, f)
 	}
 	return out
 }

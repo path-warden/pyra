@@ -77,6 +77,11 @@ func TestShallowCloneReportsInsufficientHistory(t *testing.T) {
 			if got := codes(rep); !slices.Contains(got, CodeInsufficientHistory) || slices.Contains(got, CodeMissingCoChg) {
 				t.Fatalf("directives = %v, want %s and no co-change finding", got, CodeInsufficientHistory)
 			}
+			for _, iss := range rep.Issues() {
+				if iss.Code == CodeInsufficientHistory && (iss.Facts == nil || iss.Facts.Reason != HistoryShallow) {
+					t.Errorf("facts = %+v, want reason %q", iss.Facts, HistoryShallow)
+				}
+			}
 			if !strings.Contains(rep.HeadlineText(), "incomplete history: shallow") {
 				t.Errorf("headline %q must say why the ranking is missing", rep.HeadlineText())
 			}

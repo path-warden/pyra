@@ -24,6 +24,24 @@ type Issue struct {
 	Message  string `json:"message"`
 	Path     string `json:"path,omitempty"`
 	Line     int    `json:"line,omitempty"`
+	// Facts are the finding's details in typed fields, for a consumer that
+	// must not parse Message, which can hold repository text
+	// (OKF-GRGF6NN9NVWE REQ-403). They are not in the gate's JSON or SARIF,
+	// whose output must not change; the evidence document writes them.
+	Facts *Facts `json:"-"`
+}
+
+// Facts are the typed details of a finding. A producer sets the ones it knows.
+type Facts struct {
+	File         string   `json:"file,omitempty"`
+	Line         int      `json:"line,omitempty"`
+	Artifact     string   `json:"artifact,omitempty"`      // governing Canon ID
+	Symbol       string   `json:"symbol,omitempty"`        // cited symbol ID
+	ExpectedTest string   `json:"expected_test,omitempty"` // a missing test's path
+	Reason       string   `json:"reason,omitempty"`        // a closed-set reason or a rule name
+	Partners     []string `json:"partners,omitempty"`      // co-change partners left out
+	Dependents   []string `json:"dependents,omitempty"`    // files that reference the changed one
+	Count        int      `json:"count,omitempty"`         // the full count when a list is capped
 }
 
 // Frontmatter is the strict Canon metadata envelope. It is defined here (rather
