@@ -33,7 +33,7 @@ func checkEvidenceFlags(path, evalTime string, recursive bool) error {
 // writeEvidence builds the evidence document for one gate run and writes it
 // atomically to path, which read-only mode allows because the caller named it
 // (OKF-GRGF6NN9NVWE REQ-302, REQ-702).
-func writeEvidence(path, evalTime, storeRoot string, inputs trusted.Resolved, src changegate.Source, on, risk bool, planID string, run gateRun) error {
+func writeEvidence(path, evalTime, storeRoot string, inputs trusted.Resolved, src changegate.Source, on, risk bool, checks gateChecks, run gateRun) error {
 	subject, err := changegate.DescribeSubject(storeRoot, src, on)
 	if err != nil {
 		return err
@@ -53,7 +53,8 @@ func writeEvidence(path, evalTime, storeRoot string, inputs trusted.Resolved, sr
 		CanonSHA256:    digest,
 		CanonFiles:     files,
 		Risk:           risk,
-		Plan:           planID,
+		Plan:           checks.Plan.ID,
+		Grounding:      checks.Grounding,
 		Subject:        subject,
 		ChangedFiles:   run.Changed,
 		Result:         run.Result,

@@ -687,7 +687,7 @@ In rough order of use. Store-scoped commands default to the current directory (`
 
 | Command | Purpose |
 |---|---|
-| `pyra gate [store]` | Run the unified authority gate (validate + relationships + policy). Exits non-zero on any blocking finding. Flags: `--json`, `--sarif`; change-aware: `--diff` (staged), `--since <ref>`, `--range <base>..<head>`, `--changed <a,b>`; change-risk: `--risk`; trusted inputs: `--config <file>`, `--canon-ref <commit>`; history: `--history-repo <path>`; plan scope: `--plan <id>`, `--plan-sha256 <hex>`. `--range` cannot be combined with another change source, and a range that does not name two commits exits with status 2. |
+| `pyra gate [store]` | Run the unified authority gate (validate + relationships + policy). Exits non-zero on any blocking finding. Flags: `--json`, `--sarif`; change-aware: `--diff` (staged), `--since <ref>`, `--range <base>..<head>`, `--changed <a,b>`; change-risk: `--risk`; trusted inputs: `--config <file>`, `--canon-ref <commit>`; history: `--history-repo <path>`; plan scope: `--plan <id>`, `--plan-sha256 <hex>`, `--grounding plan|all`. `--range` cannot be combined with another change source, and a range that does not name two commits exits with status 2. |
 | `pyra rules` | List every rule code a Pyra command can emit, with its default severity, the release that introduced it, the components that emit it, and whether it is deterministic. The catalog version changes whenever a rule is added, removed, or changes meaning. Flag: `--json`. |
 | `pyra risk [commit \| base..head]` | Score a change for defect risk (repo-relative ranking + PR directives). No arg scores the staged diff. Flags: `--store`, `--baseline`, `--ext`, `--json`. |
 | `pyra relationships [store]` | Report and validate the typed relationship graph. Flags: `--validate`, `--summary`, `--json`. |
@@ -1128,6 +1128,8 @@ pyra gate . --diff --plan OKF-1234567890AB --plan-sha256 "$APPROVED" --canon-ref
 ```
 
 With `--canon-ref`, the plan is read from the trusted commit like all other Canon, so a change cannot widen its own plan. Without a change source, `--plan` judges the staged change. `--plan-sha256` without `--plan` ends the run with exit status 2.
+
+**Requirement grounding.** With `--plan`, the gate also reports `requirement-ungrounded` (advisory) for each requirement the plan references that nothing ties to code. `--grounding all` checks every requirement of every Accepted requirement artifact, with or without a change source. A requirement is grounded when a line names its ID together with a symbol ID that resolves in the working tree, or the path of a file that exists there. Requirement IDs repeat across artifacts (every spec can start at `REQ-101`), so only a line in the requirement artifact itself, or in an artifact that lists it under Related Requirements, such as its design or a plan, can ground one of its requirements. A symbol ID that no longer resolves does not ground a requirement through the file it names. Grounding is only as useful as the Canon that cites code: a design that never names a symbol or a file grounds nothing.
 
 ### Evidence for a pipeline
 

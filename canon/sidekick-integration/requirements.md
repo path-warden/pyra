@@ -145,7 +145,7 @@ make Pyra an audit store: Sidekick keeps the run ledger and the decision records
 ### Requirement 9: Requirement grounding
 
 - [REQ-901] WHEN `pyra gate` is run with `--plan ID` THEN Pyra SHALL emit the advisory finding `requirement-ungrounded` for each requirement ID that the plan references and that no governing artifact grounds.
-- [REQ-902] A requirement ID SHALL count as grounded when a line in a governing artifact names that ID together with a symbol ID or a file path that resolves in the working tree.
+- [REQ-902] A requirement ID of artifact A SHALL count as grounded when a line in A, or in a governing artifact that lists A under Related Requirements, names that ID together with a symbol ID or a file path that resolves in the working tree.
 - [REQ-903] WHEN `--grounding all` is given THEN Pyra SHALL evaluate grounding for every requirement ID in every Accepted requirement artifact.
 
 ### Requirement 10: Commit-addressed index snapshots

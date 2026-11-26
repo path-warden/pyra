@@ -40,9 +40,10 @@ type Inputs struct {
 	CanonSHA256 string // canon.CorpusDigest
 	CanonFiles  int
 
-	Risk    bool
-	Plan    string                    // the --plan artifact ID, or ""
-	History *changerisk.HistoryStatus // when --risk ran
+	Risk      bool
+	Plan      string                    // the --plan artifact ID, or ""
+	Grounding string                    // "plan", "all", or ""
+	History   *changerisk.HistoryStatus // when --risk ran
 
 	Subject      changegate.Subject
 	ChangedFiles int // -1 when no change source
@@ -95,8 +96,9 @@ type historyInfo struct {
 }
 
 type flags struct {
-	Risk bool   `json:"risk"`
-	Plan string `json:"plan,omitempty"`
+	Risk      bool   `json:"risk"`
+	Plan      string `json:"plan,omitempty"`
+	Grounding string `json:"grounding,omitempty"`
 }
 
 type subject struct {
@@ -141,7 +143,7 @@ func Build(in Inputs) ([]byte, error) {
 		Inputs: inputsInfo{
 			Config: configInfo{From: in.ConfigFrom},
 			Canon:  canonInfo{From: in.CanonFrom, Ref: in.CanonRef, SHA256: in.CanonSHA256, Artifacts: in.CanonFiles},
-			Flags:  flags{Risk: in.Risk, Plan: in.Plan},
+			Flags:  flags{Risk: in.Risk, Plan: in.Plan, Grounding: in.Grounding},
 		},
 		Subject: subject{
 			Kind: in.Subject.Kind, Base: in.Subject.Base, Head: in.Subject.Head,
