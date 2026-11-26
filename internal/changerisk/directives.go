@@ -32,27 +32,41 @@ type Finding struct {
 	Code    string
 	File    string // the changed file the directive is about ("" for repo-level)
 	Message string
+	// ExpectedTest is, for a missing-tests directive, the test the change
+	// should include: the first expected test that exists in the tree, or the
+	// first expected one when none does (REQ-604).
+	// It is not in `pyra risk --json`, whose output must not change (REQ-1601);
+	// the evidence document reports it.
+	ExpectedTest string `json:"-"`
 }
 
 // missingTestsDirectives flags changed source files whose conventional test file
 // is not part of the same change.
-func missingTestsDirectives(changed []string, changeSet map[string]bool) []Finding {
+func missingTestsDirectives(changed []string, changeSet map[string]bool, rules []testRule, exists func(string) bool) []Finding {
 	var out []Finding
 	for _, f := range changed {
-		if !isSourceNeedingTest(f) {
+		if !needsTest(f, rules) {
 			continue
 		}
-		candidates := testCandidates(f)
+		candidates := testCandidatesWith(f, rules)
 		if len(candidates) == 0 {
 			continue // language demands no separate test file (e.g. Rust in-file)
 		}
 		if anyInSet(candidates, changeSet) {
 			continue
 		}
+		expected := candidates[0]
+		for _, c := range candidates {
+			if exists(c) {
+				expected = c
+				break
+			}
+		}
 		out = append(out, Finding{
-			Code:    CodeMissingTests,
-			File:    f,
-			Message: fmt.Sprintf("%s changed without a test (expected one of: %s) in the change", f, strings.Join(candidates, ", ")),
+			Code:         CodeMissingTests,
+			File:         f,
+			Message:      fmt.Sprintf("%s changed without a test (expected one of: %s) in the change", f, strings.Join(candidates, ", ")),
+			ExpectedTest: expected,
 		})
 	}
 	return out

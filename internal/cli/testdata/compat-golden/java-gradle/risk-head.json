@@ -59,7 +59,7 @@
     {
       "Code": "risk-missing-tests",
       "File": "src/main/java/com/acme/app/App.java",
-      "Message": "src/main/java/com/acme/app/App.java changed without a test (expected one of: src/main/java/com/acme/app/AppTest.java) in the change"
+      "Message": "src/main/java/com/acme/app/App.java changed without a test (expected one of: src/test/java/com/acme/app/AppTest.java, src/test/java/com/acme/app/AppTests.java, src/test/java/com/acme/app/AppIT.java) in the change"
     }
   ],
   "features": {

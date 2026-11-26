@@ -1021,8 +1021,27 @@ These read-only tools share the same evidence, provenance, freshness, authority,
 | `enforcement` | Reclassify gate findings by rule code into `blocking` / `advisory` / `disabled`. Empty means each rule keeps its default severity. |
 | `hooks.briefing_max_chars` | Character limit of the context-hook session briefing. Default: 1500. |
 | `mcp.tools` | The MCP intelligence [tool profile](#tool-profiles): `profile` (`default`, `lean`, `all`), then `add` and `remove` lists. |
+| `change_risk.test_mapping` | Source-to-test conventions for the `risk-missing-tests` directive, applied before the built-in ones. See below. |
 
 `config.yaml` is the only thing that separates the tiers, and the rendered output round-trips through load, so you can edit it by hand or regenerate it with `pyra init --force`.
+
+### Where tests are expected
+
+`risk-missing-tests` fires when a change touches a source file without the test that convention expects beside it. The first convention that matches a changed file decides:
+
+1. the rules in `change_risk.test_mapping`, in order;
+2. the Gradle and Maven layout: a file under `src/main/java/` or `src/main/kotlin/`, in any module, expects `<Name>Test`, `<Name>Tests`, or `<Name>IT` at the same package path under `src/test/java/` or `src/test/kotlin/`;
+3. the language's own convention beside the source, such as `foo_test.go` or `FooTest.java`.
+
+A rule says that a file under `from`, at any directory boundary, with extension `ext` (any extension when empty), expects a test under `to` at the same relative path, named after the file with each of `suffixes` added. A rule can add a language Pyra does not know, such as SAIL:
+
+```yaml
+change_risk:
+  test_mapping:
+    - {from: "sail/src/", to: "sail/test/", suffixes: ["_test"], ext: ".sail"}
+```
+
+A rule with an empty, absolute, or `..` directory, no suffixes, a suffix with a path separator, or an `ext` without a leading dot is not applied. `pyra gate` reports it as the blocking finding `config-invalid-test-mapping`, and `pyra risk` stops with exit status 2.
 
 ---
 

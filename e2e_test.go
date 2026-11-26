@@ -1228,3 +1228,52 @@ func TestHistoryExitCodes(t *testing.T) {
 		}
 	}
 }
+
+// TestTestMappingThroughTheCLI: a malformed change_risk.test_mapping rule blocks
+// the gate and stops `pyra risk`, and a valid configured rule applies
+// (OKF-GRGF6NN9NVWE REQ-602, REQ-603).
+func TestTestMappingThroughTheCLI(t *testing.T) {
+	testkit.HermeticGit(t)
+	r := testkit.NewGitRepo(t)
+	r.Commit("seed", map[string]string{
+		"mod/sail/src/forms/a.sail":       "a!form()\n",
+		"mod/sail/test/forms/a_test.sail": "test\n",
+	})
+	r.Stage(map[string]string{"mod/sail/src/forms/a.sail": "a!form(changed)\n"})
+	dir := t.TempDir()
+	write := func(name, body string) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	bad := write("bad.yaml", "change_risk:\n  test_mapping:\n    - {from: \"../x\", to: \"t/\", suffixes: [\"_t\"]}\n")
+	good := write("good.yaml", "change_risk:\n  test_mapping:\n    - {from: \"sail/src/\", to: \"sail/test/\", suffixes: [\"_test\"], ext: \".sail\"}\n")
+
+	run := func(args ...string) (int, string) {
+		t.Helper()
+		out, err := exec.Command(testBinaryPath, args...).CombinedOutput()
+		var exit *exec.ExitError
+		if errors.As(err, &exit) {
+			return exit.ExitCode(), string(out)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		return 0, string(out)
+	}
+	if code, out := run("gate", r.Root, "--json", "--config", bad); code != 1 || !strings.Contains(out, `"code": "config-invalid-test-mapping"`) {
+		t.Errorf("gate with a malformed rule: exit %d, want 1 with config-invalid-test-mapping\n%s", code, out)
+	}
+	if code, out := run("risk", "--store", r.Root, "--config", bad); code != 2 || !strings.Contains(out, "change_risk.test_mapping[0]") {
+		t.Errorf("risk with a malformed rule: exit %d, want 2 naming the rule\n%s", code, out)
+	}
+	code, out := run("gate", r.Root, "--diff", "--risk", "--json", "--config", good)
+	if code != 0 || !strings.Contains(out, "mod/sail/test/forms/a_test.sail") {
+		t.Errorf("gate with a SAIL rule: exit %d, want a missing-tests finding naming the configured test\n%s", code, out)
+	}
+	if code, out := run("gate", r.Root, "--diff", "--risk", "--json"); code != 0 || strings.Contains(out, "risk-missing-tests") {
+		t.Errorf("without the rule, .sail needs no test: exit %d\n%s", code, out)
+	}
+}
