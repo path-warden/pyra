@@ -250,3 +250,14 @@ func IsMissingObjects(err error) bool {
 	}
 	return false
 }
+
+// ExitCode returns the exit status of a git command that ran and failed, and
+// -1 for any other error. Some commands answer a question through it, such as
+// `merge-base --is-ancestor`, which exits 1 for "no".
+func ExitCode(err error) int {
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		return exit.ExitCode()
+	}
+	return -1
+}

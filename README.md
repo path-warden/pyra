@@ -210,6 +210,24 @@ schema, when it was built from uncommitted changes (its revision ends in `-dirty
 `--read-only`. A snapshot holds each indexed file's source up to 1 MiB, so treat it as you treat
 the repository.
 
+A later run, in any clone of the same repository, imports it:
+
+```bash
+pyra intel snapshot import snapshot/ --root .
+```
+
+Import verifies the segment's checksum, that the manifest's revision, repository, tool, and
+provider match the segment's, and that the snapshot's commit is in this clone and is an ancestor of
+HEAD. It then publishes the snapshot under this clone's repository ID, writing the manifest last,
+so an import that stops part way leaves the old index in force. It refuses with exit status 2,
+and leaves the state directory unchanged, when any check fails, when the snapshot comes from
+another Pyra intelligence version or uses the legacy schema, and under `--read-only`. A shallow
+clone may lack the snapshot's commit; the error says so, and fetching deeper history fixes it.
+
+The checksums detect a damaged or partial copy, not a forgery: anyone who can write the snapshot
+directory can write a consistent snapshot of other content. Import only snapshots that your own
+pipeline built from a branch you protect.
+
 `pyra intel delete` and `pyra intel uninstall` preview their changes by default. Pass `--apply` only after reviewing the plan. Neither command removes Canon.
 
 ### Knowledge, analysis, coverage, and security

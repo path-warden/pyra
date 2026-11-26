@@ -108,6 +108,11 @@ func NewStore(root string) (*Store, error) {
 func (s *Store) lock() (*os.File, error) {
 	return statepath.OpenFile(filepath.Join(s.Dir, ".lock"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 }
+
+// publishHook, when a test sets it, runs before Publish's named stage. A test
+// returns an error from it to stop a publication at that point.
+var publishHook func(stage string) error
+
 func (s *Store) Publish(ctx context.Context, snap Snapshot) error {
 	if ctx == nil {
 		ctx = context.Background()
@@ -151,6 +156,11 @@ func (s *Store) Publish(ctx context.Context, snap Snapshot) error {
 	mb, e := json.Marshal(m)
 	if e != nil {
 		return e
+	}
+	if publishHook != nil {
+		if e := publishHook("manifest"); e != nil {
+			return e
+		}
 	}
 	return safepath.AtomicWrite(statepath.Confine(s.Root), filepath.Join(s.Dir, "manifest.json"), mb, 0600, 0700)
 }
