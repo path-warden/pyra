@@ -1132,3 +1132,51 @@ func TestTrustedInputsJudgeTheChange(t *testing.T) {
 		t.Errorf("risk --config with a missing file: err = %v, want exit 2\n%s", err, out)
 	}
 }
+
+// TestGateRangeExitCodes: a range Pyra can evaluate runs the gate, and one it
+// cannot, or one combined with another change source, exits with status 2
+// (OKF-GRGF6NN9NVWE REQ-301).
+func TestGateRangeExitCodes(t *testing.T) {
+	testkit.HermeticGit(t)
+	r := testkit.NewGitRepo(t)
+	r.Commit("trusted", map[string]string{
+		".okf/config.yaml": "enforcement:\n  blocking: [canon-governed-change]\n",
+		"canon/store.md":   testkitDecision("store/store.go"),
+		"store/store.go":   "package store\n\nfunc Put() {}\n",
+		"README.md":        "# app\n",
+	})
+	base := r.Git("rev-parse", "HEAD")
+	r.Commit("docs only", map[string]string{"README.md": "# app\n\nMore.\n"})
+	r.Commit("change the governed file", map[string]string{"store/store.go": "package store\n\nfunc Put() { _ = 1 }\n"})
+
+	run := func(args ...string) (int, string) {
+		t.Helper()
+		out, err := exec.Command(testBinaryPath, append([]string{"gate", r.Root, "--json"}, args...)...).CombinedOutput()
+		var exit *exec.ExitError
+		if errors.As(err, &exit) {
+			return exit.ExitCode(), string(out)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		return 0, string(out)
+	}
+	for _, tc := range []struct {
+		args []string
+		code int
+		says string
+	}{
+		{[]string{"--range", base + "..HEAD~1"}, 0, ""},
+		{[]string{"--range", base + "..HEAD"}, 1, `"path": "store/store.go"`},
+		{[]string{"--range", base + "..HEAD", "--risk", "--canon-ref", base, "--read-only"}, 1, `"code": "risk-governance"`},
+		{[]string{"--range", "HEAD"}, 2, "BASE..HEAD"},
+		{[]string{"--range", base + "..no-such-ref"}, 2, "no-such-ref"},
+		{[]string{"--range", "--output=/tmp/x..HEAD"}, 2, "start with '-'"},
+		{[]string{"--range", base + "..HEAD", "--diff"}, 2, "cannot be combined"},
+	} {
+		code, out := run(tc.args...)
+		if code != tc.code || !strings.Contains(out, tc.says) {
+			t.Errorf("gate %v: exit %d, want %d containing %q\n%s", tc.args, code, tc.code, tc.says, out)
+		}
+	}
+}

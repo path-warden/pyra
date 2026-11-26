@@ -51,6 +51,7 @@ func init() {
 	gateCmd.Flags().Bool("diff", false, "Change-aware: evaluate the git staged diff against Canon")
 	gateCmd.Flags().String("changed", "", "Change-aware: evaluate this comma-separated file list (bypasses git)")
 	gateCmd.Flags().String("since", "", "Change-aware: evaluate files changed since this git ref")
+	gateCmd.Flags().String("range", "", "Change-aware: evaluate the change between two commits, BASE..HEAD, ignoring the working tree and the index")
 	gateCmd.Flags().Bool("risk", false, "Also score the change for defect risk (implies change-aware; staged by default)")
 	gateCmd.Flags().Bool("recursive", false, "Also gate nested sub-module stores (directories with their own .okf/config.yaml)")
 	gateCmd.Flags().String("config", "", "Read the configuration from this file and ignore the store's .okf/config.yaml")
@@ -59,11 +60,28 @@ func init() {
 
 // changeSource builds a changegate.Source from the flags, and reports whether
 // change-aware mode is enabled at all. An explicit list wins over --since, which
-// wins over --diff (staged).
-func changeSource(cmd *cobra.Command) (changegate.Source, bool) {
+// wins over --diff (staged). --range names exactly one change, so it cannot be
+// combined with any of them.
+func changeSource(cmd *cobra.Command) (changegate.Source, bool, error) {
 	diff, _ := cmd.Flags().GetBool("diff")
 	changed, _ := cmd.Flags().GetString("changed")
 	since, _ := cmd.Flags().GetString("since")
+	if cmd.Flags().Changed("range") {
+		if diff || since != "" || cmd.Flags().Changed("changed") {
+			return changegate.Source{}, false, errors.New("--range cannot be combined with --diff, --since, or --changed")
+		}
+		arg, _ := cmd.Flags().GetString("range")
+		base, head, err := changegate.ParseRange(arg)
+		if err != nil {
+			return changegate.Source{}, false, err
+		}
+		return changegate.Source{Kind: changegate.SourceRange, Base: base, Head: head}, true, nil
+	}
+	src, on := legacyChangeSource(cmd, diff, changed, since)
+	return src, on, nil
+}
+
+func legacyChangeSource(cmd *cobra.Command, diff bool, changed, since string) (changegate.Source, bool) {
 	switch {
 	case cmd.Flags().Changed("changed"):
 		return changegate.Source{Kind: changegate.SourceExplicit, Files: splitList(changed)}, true
@@ -108,13 +126,20 @@ func runGate(cmd *cobra.Command, args []string) error {
 	}
 	defer func() { _ = inputs.Cleanup() }()
 
-	src, on := changeSource(cmd)
+	src, on, err := changeSource(cmd)
+	if err != nil {
+		return &ExitError{Code: 2, Err: err}
+	}
 	risk, _ := cmd.Flags().GetBool("risk")
 	if risk && !on {
 		// --risk with no explicit source defaults to the staged diff.
 		src, on = changegate.Source{Kind: changegate.SourceStaged}, true
 	}
 	res, changedCount, err := computeGateWith(storeRoot, inputs, src, on, risk)
+	var rangeErr *changegate.RangeError
+	if errors.As(err, &rangeErr) {
+		return &ExitError{Code: 2, Err: err} // could not evaluate, not a failed check
+	}
 	if err != nil {
 		return err
 	}
@@ -211,6 +236,8 @@ func riskChange(src changegate.Source) changerisk.Change {
 		return changerisk.Change{Mode: changerisk.ModeSince, Ref: src.Ref}
 	case changegate.SourceExplicit:
 		return changerisk.Change{Mode: changerisk.ModeFiles, Files: src.Files}
+	case changegate.SourceRange:
+		return changerisk.Change{Mode: changerisk.ModeRange, Base: src.Base, Head: src.Head}
 	default:
 		return changerisk.Change{Mode: changerisk.ModeStaged}
 	}
