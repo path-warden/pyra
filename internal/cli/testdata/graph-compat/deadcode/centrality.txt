@@ -1,0 +1,6 @@
+pyra graph — 3 symbols
+Top 3 by PageRank:
+  0.48052  go:app.go#helper@5
+  0.25974  go:app.go#Used@3
+  0.25974  go:app.go#orphan@7
+

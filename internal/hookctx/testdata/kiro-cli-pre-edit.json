@@ -1,0 +1,1 @@
+{"hook_event_name":"preToolUse","cwd":"{{ROOT}}","session_id":"sess-kiro-1","tool_name":"fs_write","tool_input":{"command":"str_replace","path":"{{TARGET}}","old_str":"a","new_str":"b"}}

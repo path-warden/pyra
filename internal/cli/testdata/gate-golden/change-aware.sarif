@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "pyra",
+          "version": "golden",
+          "informationUri": "https://github.com/chasedputnam/pyra",
+          "rules": [
+            {
+              "id": "canon-governed-change"
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "canon-governed-change",
+          "level": "warning",
+          "message": {
+            "text": "internal/cache/store.go is governed by OKF-000000000AAA (decision, accepted): Cache Decision"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "internal/cache/store.go"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

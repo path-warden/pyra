@@ -15,6 +15,7 @@ import (
 	"github.com/chasedputnam/pyra/internal/intelligence"
 	"github.com/chasedputnam/pyra/internal/knowledge"
 	"github.com/chasedputnam/pyra/internal/lifecycle"
+	"github.com/chasedputnam/pyra/internal/mcp"
 	"github.com/chasedputnam/pyra/internal/workspace"
 	"github.com/fatih/color"
 	"github.com/spf13/cobra"
@@ -33,10 +34,13 @@ func TestIntelligenceCLIAnnexBRoutesExist(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(manifest.CLI) != 41 {
+	if len(manifest.CLI) != 49 {
 		t.Fatalf("CLI fixture count = %d", len(manifest.CLI))
 	}
 	for _, entry := range manifest.CLI {
+		if !entry.Routed() {
+			continue // pending/blocked entries name planned routes
+		}
 		found := false
 		for _, alternative := range strings.Split(entry.PyraRoute, ";") {
 			fields := strings.Fields(strings.TrimSpace(alternative))
@@ -217,7 +221,7 @@ func TestIntelligenceCLIAnnexBBehavioralContracts(t *testing.T) {
 	covered["watch"] = true
 	for _, name := range []string{"serve", "mcp"} {
 		t.Run(name, func(t *testing.T) {
-			server, serverErr := newStdioServer(root, "", 0)
+			server, serverErr := newStdioServer(root, "", 0, "all")
 			if serverErr != nil {
 				t.Fatal(serverErr)
 			}
@@ -227,7 +231,7 @@ func TestIntelligenceCLIAnnexBBehavioralContracts(t *testing.T) {
 				t.Fatal(manifestErr)
 			}
 			for _, tool := range manifest.MCP {
-				if !server.HasTool(tool.RepowiseName) {
+				if tool.Routed() && !mcp.IsOptIn(tool.RepowiseName) && !server.HasTool(tool.RepowiseName) {
 					t.Fatalf("stdio server missing %s", tool.RepowiseName)
 				}
 			}
@@ -243,13 +247,16 @@ func TestIntelligenceCLIAnnexBBehavioralContracts(t *testing.T) {
 	probe("logout", "auth logout", nil, nil)
 	probe("whoami", "auth whoami", nil, nil)
 	probe("workspace", "workspace create", nil, nil)
+	probe("workspace scan", "workspace scan", nil, nil)
+	probe("workspace diagnostics", "workspace diagnostics", nil, nil)
+	probe("workspace check", "workspace check", nil, nil)
 
 	manifest, err := intelligence.LoadParityManifest()
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, entry := range manifest.CLI {
-		if !covered[entry.RepowiseName] {
+		if entry.Routed() && !covered[entry.RepowiseName] {
 			t.Errorf("fixture %s has no behavioral contract", entry.FixtureID)
 		}
 	}

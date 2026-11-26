@@ -192,12 +192,9 @@ func TestRepositoryQueryModesAreBoundedAndReadOnly(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	modes := []string{"get_answer", "get_symbol", "search_codebase", "get_risk", "get_change_risk", "get_why", "get_overview", "list_repos", "get_architecture", "get_blast_radius", "get_dependency_path", "get_execution_flows", "generate_refactoring_code", "get_conformance", "get_context", "get_health", "get_dead_code", "costs"}
+	modes := []string{"get_answer", "get_symbol", "search_codebase", "get_why", "get_overview", "list_repos", "get_architecture", "generate_refactoring_code", "get_conformance", "get_context", "get_health", "get_dead_code", "costs"}
 	for _, mode := range modes {
 		text := "A"
-		if mode == "get_dependency_path" {
-			text = "A B"
-		}
 		q, e := r.Query(context.Background(), QueryRequest{Mode: mode, Text: text, Page: Page{Limit: 2}, Limits: Limits{MaxDepth: 8}})
 		if e != nil {
 			t.Fatalf("%s: %v", mode, e)
@@ -237,5 +234,35 @@ func TestRepositoryQueryModesAreBoundedAndReadOnly(t *testing.T) {
 	}
 	if _, e := r.Query(context.Background(), QueryRequest{Mode: "not-a-mode"}); e == nil {
 		t.Fatal("unsupported mode accepted")
+	}
+}
+
+// TestRefactoringListingRefusesUnsafeDeletions proves the snapshot deletion
+// listing proposes only free functions: methods, runtime protocol methods,
+// and decorated functions are never offered (OKF-GZQ0FA2VP32F REQ-301,
+// REQ-304).
+func TestRefactoringListingRefusesUnsafeDeletions(t *testing.T) {
+	root := t.TempDir()
+	src := "class Point:\n    def __repr__(self):\n        return 'p'\n\n    def area(self):\n        return 0\n\n\n@app.route('/x')\ndef handler():\n    return 1\n\n\ndef orphan():\n    return 2\n"
+	if err := os.WriteFile(filepath.Join(root, "a.py"), []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r, err := NewRepository(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Refresh(context.Background(), RefreshRequest{Full: true, Revision: "fixed"}); err != nil {
+		t.Fatal(err)
+	}
+	q, err := r.Query(context.Background(), QueryRequest{Mode: "generate_refactoring_code", Page: Page{Limit: 50}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, it := range q.Items {
+		names = append(names, it.Symbol)
+	}
+	if strings.Join(names, ",") != "orphan" {
+		t.Errorf("only the free function may be proposed for deletion, got %v", names)
 	}
 }

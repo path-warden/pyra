@@ -1,0 +1,47 @@
+{
+  "function_kinds": [
+    "function_declaration",
+    "secondary_constructor",
+    "anonymous_function"
+  ],
+  "containers": [
+    [
+      "class_declaration",
+      "@type_identifier"
+    ],
+    [
+      "object_declaration",
+      "@type_identifier"
+    ]
+  ],
+  "identifier_kinds": [
+    "simple_identifier",
+    "type_identifier"
+  ],
+  "import_strategies": [
+    "jvm_package_dir"
+  ],
+  "receivers": [
+    [
+      "navigation_expression",
+      "@0"
+    ]
+  ],
+  "self_names": [
+    "this"
+  ],
+  "method_receivers": true,
+  "implicit_this": true,
+  "loops": [
+    "for_statement",
+    "while_statement",
+    "do_while_statement"
+  ],
+  "loop_callbacks": [
+    "forEach",
+    "map",
+    "onEach",
+    "flatMap",
+    "filter"
+  ]
+}

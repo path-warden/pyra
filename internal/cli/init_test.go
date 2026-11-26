@@ -30,6 +30,7 @@ func newInitCmd() *cobra.Command {
 	c.Flags().Bool("agents-only", false, "")
 	c.Flags().String("kiro-agent", "", "")
 	c.Flags().Bool("list-agents", false, "")
+	c.Flags().Bool("context-hooks", false, "")
 	return c
 }
 

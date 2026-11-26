@@ -14,19 +14,32 @@ import (
 	"strings"
 	"time"
 
+	"github.com/chasedputnam/pyra/internal/codegraph"
 	"github.com/chasedputnam/pyra/internal/codeintel"
 	"github.com/chasedputnam/pyra/internal/gitint"
 	"github.com/chasedputnam/pyra/internal/indexing"
+	"github.com/chasedputnam/pyra/internal/patchcheck"
 )
 
 const intelligenceToolVersion = "pyra-intelligence/1"
 
 type RepositoryBackend struct {
-	root  string
-	store *indexing.Store
-	eng   *codeintel.Engine
-	ops   *codeintel.Ops
+	root     string
+	store    *indexing.Store
+	eng      *codeintel.Engine
+	ops      *codeintel.Ops
+	analyzer Analyzer
 }
+
+// WithAnalyzer injects the engine adapter that serves the analyzer-backed query
+// modes and returns the receiver. Without one those modes report unavailable.
+func (r *RepositoryBackend) WithAnalyzer(a Analyzer) *RepositoryBackend {
+	r.analyzer = a
+	return r
+}
+
+// Root returns the repository root the backend is bound to.
+func (r *RepositoryBackend) Root() string { return r.root }
 
 // NewRepository creates a repository intelligence adapter rooted at root. It
 // never writes outside root/.pyra/intelligence.
@@ -61,13 +74,18 @@ func (r *RepositoryBackend) Refresh(ctx context.Context, req RefreshRequest) (Re
 	}
 	if req.Root != "" {
 		a, _ := filepath.Abs(req.Root)
+		if real, err := filepath.EvalSymlinks(a); err == nil {
+			a = real
+		}
 		if filepath.Clean(a) != r.root {
 			return z, NewError("invalid_root", OpRefresh, nil, "refresh root differs from repository root")
 		}
 	}
 	var old indexing.Snapshot
 	if !req.Full && len(req.Paths) > 0 {
-		if x, e := r.store.Read(ctx); e == nil {
+		// A legacy snapshot's edges carry no resolution metadata, so an
+		// incremental refresh of one rebuilds every edge instead.
+		if x, e := r.store.Read(ctx); e == nil && !x.Legacy {
 			old = x
 		}
 	}
@@ -157,10 +175,10 @@ func (r *RepositoryBackend) Refresh(ctx context.Context, req RefreshRequest) (Re
 	if rev == "" {
 		rev = gitRevision(r.root)
 	}
-	defs := map[string]string{}
+	defs := map[string][]indexing.SymbolFact{}
 	for _, s := range syms {
 		if s.Definition {
-			defs[s.Name] = s.ID
+			defs[s.Name] = append(defs[s.Name], s)
 		}
 	}
 	edgeSet := map[indexing.EdgeFact]bool{}
@@ -171,7 +189,7 @@ func (r *RepositoryBackend) Refresh(ctx context.Context, req RefreshRequest) (Re
 		if s.Definition {
 			continue
 		}
-		to := defs[s.Name]
+		to, origin := snapshotTarget(defs[s.Name], s.File)
 		if to == "" {
 			continue
 		}
@@ -182,7 +200,7 @@ func (r *RepositoryBackend) Refresh(ctx context.Context, req RefreshRequest) (Re
 				from, ownerLine = candidate.ID, candidate.Line
 			}
 		}
-		e := indexing.EdgeFact{From: from, To: to, Kind: "reference"}
+		e := indexing.EdgeFact{From: from, To: to, Kind: codegraph.KindReferences, Origin: origin, Confidence: codegraph.Confidence(origin)}
 		if !edgeSet[e] {
 			edges = append(edges, e)
 			edgeSet[e] = true
@@ -212,44 +230,19 @@ func (r *RepositoryBackend) Query(ctx context.Context, req QueryRequest) (QueryR
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	snap, e := r.store.Read(ctx)
+	mode := normalizeMode(req.Mode)
+	if !supportedModes[mode] {
+		return out, NewError("unsupported_mode", OpQuery, nil, "query mode %q is not supported", req.Mode)
+	}
+	if analyzerModes[mode] {
+		return r.queryAnalyzer(ctx, mode, req)
+	}
+	snap, e := r.readSnapshot(ctx)
 	if e != nil {
 		return out, NewError("unavailable", OpQuery, e, "snapshot unavailable")
 	}
 	if e = ctx.Err(); e != nil {
 		return out, e
-	}
-	mode := strings.ReplaceAll(strings.ToLower(strings.TrimSpace(req.Mode)), "-", "_")
-	if mode == "" {
-		mode = "search"
-	}
-	switch mode {
-	case "ask":
-		mode = "answer"
-	case "decision_evidence", "decisions":
-		mode = "why"
-	case "get_dead_code":
-		mode = "dead_code"
-	case "files":
-		mode = "path"
-	case "symbols", "definition":
-		mode = "symbol"
-	case "source":
-		mode = "text"
-	case "callers":
-		mode = "blast_radius"
-	case "provider_cost", "usage":
-		mode = "costs"
-	case "providers":
-		mode = "status"
-	case "hybrid":
-		mode = "search"
-	case "findings":
-		mode = "health"
-	}
-	supported := map[string]bool{"search": true, "text": true, "path": true, "symbol": true, "get_symbol": true, "search_codebase": true, "dependency_path": true, "get_dependency_path": true, "execution_flows": true, "get_execution_flows": true, "blast_radius": true, "get_blast_radius": true, "architecture": true, "get_architecture": true, "conformance": true, "get_conformance": true, "health": true, "get_health": true, "dead_code": true, "risk": true, "get_risk": true, "get_change_risk": true, "refactoring": true, "refactoring_proposal": true, "review": true, "generate_refactoring_code": true, "why": true, "get_why": true, "overview": true, "get_overview": true, "answer": true, "get_answer": true, "context": true, "get_context": true, "list_repos": true, "costs": true, "get_costs": true, "status": true, "get_status": true}
-	if !supported[mode] {
-		return out, NewError("unsupported_mode", OpQuery, nil, "query mode %q is not supported", req.Mode)
 	}
 	queryText := req.Text
 	if strings.TrimSpace(queryText) == "" && len(req.Targets) > 0 {
@@ -350,49 +343,53 @@ func (r *RepositoryBackend) Query(ctx context.Context, req QueryRequest) (QueryR
 			}
 		}
 	}
-	if mode == "risk" || mode == "get_risk" || mode == "get_change_risk" {
-		for _, f := range snap.Files {
-			if q == "" || strings.Contains(strings.ToLower(f.Path), q) {
-				score := float64(f.Bytes) + float64(f.Symbols*10)
-				add("risk:"+f.Path, f.Path, fmt.Sprintf("risk components: size=%d symbols=%d", f.Bytes, f.Symbols), f.Path, "", score, EvidenceMeasured)
-			}
-		}
-	}
 	if mode == "refactoring" || mode == "refactoring_proposal" || mode == "review" || mode == "generate_refactoring_code" {
 		incoming := map[string]int{}
 		for _, edge := range snap.Graph {
 			incoming[edge.To]++
 		}
-		files := make(map[string]string, len(snap.Files))
-		for _, file := range snap.Files {
-			files[file.Path] = file.Source
-		}
+		// Diffs are built from the working tree here and verified with git
+		// only for the returned page (below), so the listing's cost does not
+		// grow with one git process per candidate.
+		sourceByFile := map[string]*string{}
+		parsedByFile := map[string]*codeintel.ParsedFile{}
 		for _, symbol := range snap.Symbols {
 			if !symbol.Definition || incoming[symbol.ID] != 0 || !contains(symbol.Name+" "+symbol.File) {
 				continue
 			}
-			metrics, err := r.ops.Metrics(symbol.File)
-			if err != nil {
+			// Only free functions that are safe to delete are proposed:
+			// methods, members, dunders, and decorated or exported
+			// definitions have callers the graph cannot see.
+			pf, ok := parsedByFile[symbol.File]
+			if !ok {
+				pf, _ = r.ops.Parse(symbol.File)
+				parsedByFile[symbol.File] = pf
+			}
+			if pf == nil {
 				continue
 			}
-			for _, fn := range metrics.Funcs {
-				if fn.Name != symbol.Name || fn.StartLine < 1 || fn.EndLine < fn.StartLine {
-					continue
-				}
-				lines := strings.Split(files[symbol.File], "\n")
-				if fn.EndLine > len(lines) {
-					continue
-				}
-				var patch strings.Builder
-				fmt.Fprintf(&patch, "--- a/%s\n+++ b/%s\n@@ -%d,%d +%d,0 @@\n", symbol.File, symbol.File, fn.StartLine, fn.EndLine-fn.StartLine+1, fn.StartLine)
-				for _, line := range lines[fn.StartLine-1 : fn.EndLine] {
-					patch.WriteByte('-')
-					patch.WriteString(line)
-					patch.WriteByte('\n')
-				}
-				add("proposal:"+symbol.ID, "Remove unreferenced "+symbol.Name, patch.String(), symbol.File, symbol.Name, 1, EvidenceInferred)
-				break
+			start, end, why := patchcheck.DeletableIn(pf, symbol.Name, symbol.Line)
+			if why != "" {
+				continue
 			}
+			current, ok := sourceByFile[symbol.File]
+			if !ok {
+				if data, err := os.ReadFile(filepath.Join(r.root, filepath.FromSlash(symbol.File))); err == nil {
+					text := string(data)
+					current = &text
+				}
+				sourceByFile[symbol.File] = current
+			}
+			if current == nil {
+				continue
+			}
+			summary := ""
+			if updated, err := patchcheck.DeleteLines(*current, start, end); err != nil {
+				summary = "patch_available: false: " + err.Error()
+			} else {
+				summary = patchcheck.UnifiedDiff(symbol.File, *current, updated)
+			}
+			add("proposal:"+symbol.ID, "Remove unreferenced "+symbol.Name, summary, symbol.File, symbol.Name, 1, EvidenceInferred)
 		}
 	}
 	if mode == "context" || mode == "get_context" {
@@ -427,105 +424,6 @@ func (r *RepositoryBackend) Query(ctx context.Context, req QueryRequest) (QueryR
 			})
 		}
 	}
-	if mode == "dependency_path" || mode == "get_dependency_path" {
-		adj := map[string][]string{}
-		for _, e := range snap.Graph {
-			adj[e.From] = append(adj[e.From], e.To)
-		}
-		for k := range adj {
-			sort.Strings(adj[k])
-		}
-		parts := strings.Fields(req.Text)
-		if len(parts) >= 2 {
-			from, to := parts[0], parts[1]
-			for _, s := range snap.Symbols {
-				if !s.Definition {
-					continue
-				}
-				if strings.EqualFold(s.Name, from) {
-					from = s.ID
-				}
-				if strings.EqualFold(s.Name, to) {
-					to = s.ID
-				}
-			}
-			prev := map[string]string{from: ""}
-			queue := []string{from}
-			for len(queue) > 0 {
-				id := queue[0]
-				queue = queue[1:]
-				if id == to {
-					break
-				}
-				for _, n := range adj[id] {
-					if _, ok := prev[n]; !ok {
-						prev[n] = id
-						queue = append(queue, n)
-					}
-				}
-			}
-			if _, ok := prev[to]; ok {
-				path := []string{}
-				for id := to; id != ""; id = prev[id] {
-					path = append(path, id)
-				}
-				for i, j := 0, len(path)-1; i < j; i, j = i+1, j-1 {
-					path[i], path[j] = path[j], path[i]
-				}
-				for i, id := range path {
-					add("path:"+id, id, fmt.Sprintf("shortest dependency path step %d/%d", i+1, len(path)), "", id, 1, EvidenceStructural)
-				}
-			}
-		}
-	}
-	// Graph traversals use stable symbol IDs and bounded BFS, including cycles.
-	if mode == "execution_flows" || mode == "get_execution_flows" || mode == "blast_radius" || mode == "get_blast_radius" {
-		adj := map[string][]string{}
-		rev := map[string][]string{}
-		for _, e := range snap.Graph {
-			adj[e.From] = append(adj[e.From], e.To)
-			rev[e.To] = append(rev[e.To], e.From)
-		}
-		for k := range adj {
-			sort.Strings(adj[k])
-			sort.Strings(rev[k])
-		}
-		starts := []string{}
-		for _, s := range snap.Symbols {
-			if contains(s.Name) || contains(s.ID) {
-				starts = append(starts, s.ID)
-			}
-		}
-		sort.Strings(starts)
-		seen := map[string]bool{}
-		queue := starts
-		depth := 0
-		max := req.Limits.MaxDepth
-		if max <= 0 {
-			max = 32
-		}
-		for len(queue) > 0 && depth <= max {
-			next := []string{}
-			for _, id := range queue {
-				if seen[id] {
-					continue
-				}
-				seen[id] = true
-				add("reach:"+id, id, fmt.Sprintf("traversal depth %d", depth), "", id, 1, EvidenceStructural)
-				neighbors := adj[id]
-				if mode == "blast_radius" || mode == "get_blast_radius" {
-					neighbors = rev[id]
-				}
-				for _, n := range neighbors {
-					if !seen[n] {
-						next = append(next, n)
-					}
-				}
-			}
-			queue = next
-			depth++
-		}
-	}
 	if e = ctx.Err(); e != nil {
 		return out, e
 	}
@@ -558,12 +456,21 @@ func (r *RepositoryBackend) Query(ctx context.Context, req QueryRequest) (QueryR
 		end = total
 	}
 	items := out.Items[start:end]
+	// Deletion proposals are verified against the working tree for the
+	// returned page only (OKF-GZQ0FA2VP32F REQ-302); nothing is applied.
+	for i := range items {
+		if strings.HasPrefix(items[i].ID, "proposal:") && strings.HasPrefix(items[i].Summary, "--- a/") {
+			if err := patchcheck.Verify(r.root, items[i].Summary); err != nil {
+				items[i].Summary = "patch_available: false: " + err.Error()
+			}
+		}
+	}
 	out.Items = items
 	out.Page = PageInfo{Limit: limit, Returned: len(items), Total: total, HasMore: end < total}
 	if out.Page.HasMore {
 		out.Page.NextCursor = items[len(items)-1].ID
 	}
-	out.Provenance = Provenance{Source: "snapshot", Provider: snap.Provider, Revision: snap.Revision, Authority: AuthorityInferred, Freshness: FreshnessFresh}
+	out.Provenance = Provenance{Source: snapshotSource(snap), Provider: snap.Provider, Revision: snap.Revision, Authority: AuthorityInferred, Freshness: FreshnessFresh}
 	return out, nil
 }
 func (r *RepositoryBackend) Mutate(ctx context.Context, req MutateRequest) (MutateResult, error) {
@@ -571,7 +478,12 @@ func (r *RepositoryBackend) Mutate(ctx context.Context, req MutateRequest) (Muta
 }
 func (r *RepositoryBackend) Status(ctx context.Context, req StatusRequest) (StatusResult, error) {
 	out := StatusResult{Operation: OperationStatus, Freshness: FreshnessUnavailable}
-	snap, e := r.store.Read(ctx)
+	if req.Detail {
+		if langs, err := r.ops.LanguageCoverage(ctx); err == nil {
+			out.Languages = langs
+		}
+	}
+	snap, e := r.readSnapshot(ctx)
 	if e != nil {
 		if os.IsNotExist(e) {
 			out.Warnings = []string{"snapshot unavailable"}
@@ -590,8 +502,73 @@ func (r *RepositoryBackend) Status(ctx context.Context, req StatusRequest) (Stat
 	}
 	out.Counts = Counts{Files: len(snap.Files), Symbols: len(snap.Symbols)}
 	out.Providers = []string{snap.Provider}
-	out.Provenance = Provenance{Source: "snapshot", Provider: snap.Provider, Revision: snap.Revision, Authority: AuthorityInferred, Freshness: out.Freshness}
+	out.Provenance = Provenance{Source: snapshotSource(snap), Provider: snap.Provider, Revision: snap.Revision, Authority: AuthorityInferred, Freshness: out.Freshness}
+	if snap.Legacy {
+		out.Warnings = append(out.Warnings, "legacy snapshot: edges predate resolution metadata; run pyra intel refresh")
+	}
 	return out, nil
+}
+
+// SourceLegacySnapshot is the provenance source of results served from a
+// snapshot written before edge resolution metadata (OKF-N3GWW3KZRC56 REQ-106).
+const SourceLegacySnapshot = "legacy_snapshot"
+
+func snapshotSource(s indexing.Snapshot) string {
+	if s.Legacy {
+		return SourceLegacySnapshot
+	}
+	return "snapshot"
+}
+
+// readSnapshot reads the published snapshot. A legacy (schema 1) snapshot's
+// edges are treated as name_unique references (REQ-106).
+func (r *RepositoryBackend) readSnapshot(ctx context.Context) (indexing.Snapshot, error) {
+	snap, err := r.store.Read(ctx)
+	if err != nil || !snap.Legacy {
+		return snap, err
+	}
+	for i := range snap.Graph {
+		e := &snap.Graph[i]
+		if e.Kind == "" || e.Kind == "reference" {
+			e.Kind = codegraph.KindReferences
+		}
+		e.Origin, e.Confidence = codegraph.OriginNameUnique, codegraph.ConfidenceNameUnique
+	}
+	return snap, nil
+}
+
+// snapshotTarget picks the target of a snapshot reference edge among the
+// definitions named like the reference, and the origin that selected it: the
+// only one in the referencing file (same_file), else the only one in its
+// directory (same_package), else the only one (name_unique). Otherwise the
+// last definition is kept, as before edge resolution, labelled name_ambiguous.
+func snapshotTarget(cands []indexing.SymbolFact, file string) (string, string) {
+	if len(cands) == 0 {
+		return "", ""
+	}
+	only := func(keep func(indexing.SymbolFact) bool) string {
+		id := ""
+		for _, c := range cands {
+			if keep(c) {
+				if id != "" {
+					return ""
+				}
+				id = c.ID
+			}
+		}
+		return id
+	}
+	if id := only(func(c indexing.SymbolFact) bool { return c.File == file }); id != "" {
+		return id, codegraph.OriginSameFile
+	}
+	dir := filepath.ToSlash(filepath.Dir(file))
+	if id := only(func(c indexing.SymbolFact) bool { return filepath.ToSlash(filepath.Dir(c.File)) == dir }); id != "" {
+		return id, codegraph.OriginSamePackage
+	}
+	if len(cands) == 1 {
+		return cands[0].ID, codegraph.OriginNameUnique
+	}
+	return cands[len(cands)-1].ID, codegraph.OriginNameAmbiguous
 }
 func gitRevision(root string) string {
 	c := exec.Command("git", "-C", root, "rev-parse", "HEAD")
@@ -600,7 +577,9 @@ func gitRevision(root string) string {
 		return "working-tree"
 	}
 	rev := strings.TrimSpace(string(b))
-	d := exec.Command("git", "-C", root, "status", "--porcelain")
+	// Pyra's own state directory is excluded: publishing a snapshot must not
+	// make that snapshot look stale.
+	d := exec.Command("git", "-C", root, "status", "--porcelain", "--", ".", ":(exclude).pyra")
 	sb, e := d.Output()
 	if e == nil && len(sb) > 0 {
 		h := sha256.Sum256(sb)

@@ -1,0 +1,19 @@
+{
+  "communities": [
+    {
+      "id": 0,
+      "members": [
+        "go:app/app.go#Use@3",
+        "go:store/store.go#Put@3"
+      ]
+    },
+    {
+      "id": 1,
+      "members": [
+        "go:util/util.go#helper@3"
+      ]
+    }
+  ],
+  "total": 3
+}
+

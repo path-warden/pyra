@@ -2,36 +2,79 @@ package mcp
 
 import (
 	"context"
+	"strings"
 
 	"github.com/chasedputnam/pyra/internal/intelligence"
+	"github.com/chasedputnam/pyra/internal/workspace"
 	"github.com/mark3labs/mcp-go/mcp"
 )
 
 // registerIntelligenceTools adds only read/refresh operations. In particular,
 // no MCP tool exposes Repository.Mutate, keeping Canon mutation out of this face.
+// Each tool is built from its typed intelligence.ToolSpec (OKF-27TJ9XVBF6DY
+// REQ-401) and returns the {result, _meta} envelope (REQ-403). The legacy
+// get_context and get_health tools are deliberately reused, not duplicated.
 func (s *Server) registerIntelligenceTools() {
-	// These names are the stable Annex B registry. Existing legacy tools
-	// get_context and get_health are deliberately reused, not duplicated.
-	names := []string{"get_answer", "get_symbol", "search_codebase", "get_risk", "get_change_risk", "get_why", "get_overview", "list_repos", "get_architecture", "get_blast_radius", "get_dependency_path", "get_execution_flows", "generate_refactoring_code", "get_conformance"}
-	for _, name := range names {
-		toolName := name
-		s.mcpServer.AddTool(mcp.NewTool(toolName, mcp.WithDescription("Query repository intelligence: "+toolName), mcp.WithString("text"), mcp.WithString("query")), func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-			a := argsOf(req)
-			text := getArgString(a, "text")
-			if text == "" {
-				text = getArgString(a, "query")
+	for _, spec := range s.intelligenceSpecs() {
+		spec := spec
+		opts := []mcp.ToolOption{
+			mcp.WithDescription(spec.Description),
+			// A tool that writes intelligence state is opt-in and declared
+			// not read-only and not destructive (OKF-6XT62SP2VB99 REQ-506).
+			mcp.WithReadOnlyHintAnnotation(!spec.OptIn),
+			mcp.WithDestructiveHintAnnotation(false),
+		}
+		for _, p := range spec.Params {
+			switch p.Type {
+			case intelligence.ParamNumber:
+				opts = append(opts, mcp.WithNumber(p.Name, mcp.Description(p.Description)))
+			case intelligence.ParamArray:
+				opts = append(opts, mcp.WithArray(p.Name, mcp.Description(p.Description), mcp.WithStringItems()))
+			default:
+				opts = append(opts, mcp.WithString(p.Name, mcp.Description(p.Description)))
 			}
-			return s.handleNamedIntelligenceQuery(ctx, toolName, text)
+		}
+		s.mcpServer.AddTool(mcp.NewTool(spec.Name, opts...), func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			return s.handleIntelligenceTool(ctx, spec, argsOf(req))
 		})
 	}
 }
 
-func (s *Server) handleNamedIntelligenceQuery(ctx context.Context, mode, text string) (*mcp.CallToolResult, error) {
-	v, err := s.repository.Query(ctx, intelligence.QueryRequest{Operation: intelligence.OperationQuery, Mode: mode, Text: text, Limits: intelligence.Limits{MaxResults: 20}})
+// extraIntelligenceSpecs lets tests register additional (for example opt-in)
+// tool specs; production registers exactly intelligence.ToolSpecs().
+var extraIntelligenceSpecs []intelligence.ToolSpec
+
+func (s *Server) intelligenceSpecs() []intelligence.ToolSpec {
+	return append(intelligence.ToolSpecs(), extraIntelligenceSpecs...)
+}
+
+func (s *Server) handleIntelligenceTool(ctx context.Context, spec intelligence.ToolSpec, args map[string]any) (*mcp.CallToolResult, error) {
+	if spec.Name == "generate_refactoring_code" {
+		if id, _ := args["plan_id"].(string); strings.TrimSpace(id) != "" {
+			return s.handleRefactoringPatch(spec, args, strings.TrimSpace(id))
+		}
+	}
+	env, handled, err := workspace.CallTool(ctx, s.bundleDir, spec, args, s.openRepository)
+	if !handled {
+		env, err = intelligence.CallTool(ctx, s.repository, s.bundleDir, spec, args)
+	}
 	if err != nil {
 		return nil, err
 	}
-	return s.jsonResult(v)
+	return s.budgetResult(spec, args, env)
+}
+
+// handleNamedIntelligenceQuery calls a tool by name with its primary argument.
+func (s *Server) handleNamedIntelligenceQuery(ctx context.Context, name, text string) (*mcp.CallToolResult, error) {
+	spec, ok := intelligence.ToolSpecByName(name)
+	if !ok {
+		return nil, intelligence.NewError("unsupported_mode", intelligence.OpQuery, nil, "unknown intelligence tool %q", name)
+	}
+	args := map[string]any{}
+	if text != "" {
+		args["text"] = text
+	}
+	return s.handleIntelligenceTool(ctx, spec, args)
 }
 
 func argsOf(req mcp.CallToolRequest) map[string]any {

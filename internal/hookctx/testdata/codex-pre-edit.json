@@ -1,0 +1,1 @@
+{"session_id":"sess-codex-1","cwd":"{{ROOT}}","hook_event_name":"PreToolUse","tool_name":"apply_patch","tool_input":{"command":"*** Begin Patch\n*** Update File: {{TARGET}}\n@@\n-a\n+b\n*** End Patch\n"}}

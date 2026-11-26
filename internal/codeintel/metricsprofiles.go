@@ -20,6 +20,11 @@ type metricsProfile struct {
 	primitives   map[string]bool
 	detectFields func(n *gts.Node, p *parsed, out map[string]bool)
 	detectErrors func(n *gts.Node, p *parsed, out map[string]bool)
+	// funcName and paramsOf override the "name" and paramsField lookups for
+	// grammars whose function name or parameters are nested (C declarators)
+	// or unfielded (Kotlin).
+	funcName func(n *gts.Node, p *parsed) string
+	paramsOf func(n *gts.Node, p *parsed) *gts.Node
 }
 
 // binaryBoolOp reports a C-style && / || binary expression (Go, JS, TS).
@@ -92,6 +97,165 @@ var metricsProfiles = map[string]metricsProfile{
 	"javascript": jsMetricsProfile(),
 	"typescript": jsMetricsProfile(),
 	"tsx":        jsMetricsProfile(),
+	"java": {
+		control:      toSet([]string{"if_statement", "for_statement", "enhanced_for_statement", "while_statement", "do_statement", "catch_clause"}),
+		nestOnly:     toSet([]string{"switch_expression", "try_statement", "try_with_resources_statement"}),
+		caseKind:     toSet([]string{"switch_label", "ternary_expression"}),
+		countBoolOp:  binaryBoolOp("binary_expression"),
+		paramsField:  "parameters",
+		paramKind:    toSet([]string{"formal_parameter", "spread_parameter"}),
+		primitives:   toSet([]string{"int", "long", "short", "byte", "float", "double", "boolean", "char", "String"}),
+		detectFields: memberAccess("field_access", "object", "field", map[string]bool{"this": true}),
+		detectErrors: emptyBlock("catch_clause", "body", "empty_catch"),
+	},
+	"kotlin": {
+		control:  toSet([]string{"if_expression", "for_statement", "while_statement", "do_while_statement", "catch_block"}),
+		nestOnly: toSet([]string{"when_expression", "try_expression"}),
+		caseKind: toSet([]string{"when_entry", "elvis_expression"}),
+		countBoolOp: func(n *gts.Node, p *parsed) bool {
+			t := n.Type(p.lang.Grammar)
+			return t == "conjunction_expression" || t == "disjunction_expression"
+		},
+		paramKind:  toSet([]string{"parameter"}),
+		primitives: toSet([]string{"Int", "Long", "Short", "Byte", "Float", "Double", "Boolean", "Char", "String"}),
+		funcName: func(n *gts.Node, p *parsed) string {
+			if c := childByField(n, "@simple_identifier", p.lang); c != nil {
+				return c.Text(p.src)
+			}
+			return ""
+		},
+		paramsOf: func(n *gts.Node, p *parsed) *gts.Node {
+			return childByField(n, "@function_value_parameters", p.lang)
+		},
+		detectFields: func(n *gts.Node, p *parsed, out map[string]bool) {
+			// this.field
+			if n.Type(p.lang.Grammar) != "navigation_expression" || n.NamedChildCount() != 2 {
+				return
+			}
+			recv, suffix := n.NamedChild(0), n.NamedChild(1)
+			if recv.Type(p.lang.Grammar) == "this_expression" {
+				if id := childByField(suffix, "@simple_identifier", p.lang); id != nil {
+					out[id.Text(p.src)] = true
+				}
+			}
+		},
+		detectErrors: func(n *gts.Node, p *parsed, out map[string]bool) {
+			if n.Type(p.lang.Grammar) == "catch_block" && childByField(n, "@statements", p.lang) == nil {
+				out["empty_catch"] = true
+			}
+		},
+	},
+	"rust": {
+		control:      toSet([]string{"if_expression", "for_expression", "while_expression", "loop_expression"}),
+		nestOnly:     toSet([]string{"match_expression"}),
+		caseKind:     toSet([]string{"match_arm"}),
+		countBoolOp:  binaryBoolOp("binary_expression"),
+		paramsField:  "parameters",
+		paramKind:    toSet([]string{"parameter"}),
+		primitives:   toSet([]string{"i8", "i16", "i32", "i64", "i128", "isize", "u8", "u16", "u32", "u64", "u128", "usize", "f32", "f64", "bool", "char", "&str", "String"}),
+		detectFields: memberAccess("field_expression", "value", "field", map[string]bool{"self": true}),
+		detectErrors: func(n *gts.Node, p *parsed, out map[string]bool) {
+			// .unwrap() / .expect() panic on the error path.
+			if n.Type(p.lang.Grammar) == "field_expression" {
+				if f := n.ChildByFieldName("field", p.lang.Grammar); f != nil {
+					if name := f.Text(p.src); name == "unwrap" || name == "expect" {
+						out["unwrap"] = true
+					}
+				}
+			}
+		},
+	},
+	"c":   cMetricsProfile(false),
+	"cpp": cMetricsProfile(true),
+}
+
+// memberAccess collects `<self>.<field>` accesses for LCOM cohesion, for
+// grammars whose member node names its receiver and member fields.
+func memberAccess(memberKind, objField, propField string, selves map[string]bool) func(*gts.Node, *parsed, map[string]bool) {
+	return func(n *gts.Node, p *parsed, out map[string]bool) {
+		if n.Type(p.lang.Grammar) != memberKind {
+			return
+		}
+		obj := n.ChildByFieldName(objField, p.lang.Grammar)
+		prop := n.ChildByFieldName(propField, p.lang.Grammar)
+		if obj != nil && prop != nil && selves[obj.Text(p.src)] {
+			out[prop.Text(p.src)] = true
+		}
+	}
+}
+
+// emptyBlock reports kind nodes whose field block has no named children.
+func emptyBlock(kind, field, pattern string) func(*gts.Node, *parsed, map[string]bool) {
+	return func(n *gts.Node, p *parsed, out map[string]bool) {
+		if n.Type(p.lang.Grammar) == kind {
+			if body := n.ChildByFieldName(field, p.lang.Grammar); body != nil && body.NamedChildCount() == 0 {
+				out[pattern] = true
+			}
+		}
+	}
+}
+
+// cDeclarator descends a C/C++ function definition's declarator chain to its
+// function_declarator.
+func cDeclarator(fn *gts.Node, p *parsed) *gts.Node {
+	d := fn.ChildByFieldName("declarator", p.lang.Grammar)
+	for d != nil && d.Type(p.lang.Grammar) != "function_declarator" {
+		next := d.ChildByFieldName("declarator", p.lang.Grammar)
+		if next == nil && d.NamedChildCount() > 0 {
+			next = d.NamedChild(0) // reference_declarator has no field
+		}
+		d = next
+	}
+	return d
+}
+
+func cMetricsProfile(cpp bool) metricsProfile {
+	control := []string{"if_statement", "for_statement", "while_statement", "do_statement"}
+	nest := []string{"switch_statement"}
+	if cpp {
+		control = append(control, "for_range_loop", "catch_clause")
+		nest = append(nest, "try_statement")
+	}
+	prof := metricsProfile{
+		control:     toSet(control),
+		nestOnly:    toSet(nest),
+		caseKind:    toSet([]string{"case_statement", "conditional_expression"}),
+		countBoolOp: binaryBoolOp("binary_expression"),
+		paramKind:   toSet([]string{"parameter_declaration", "optional_parameter_declaration"}),
+		primitives:  toSet([]string{"int", "long", "short", "char", "float", "double", "bool", "unsigned", "size_t"}),
+		funcName: func(n *gts.Node, p *parsed) string {
+			d := cDeclarator(n, p)
+			if d == nil {
+				return ""
+			}
+			name := d.ChildByFieldName("declarator", p.lang.Grammar)
+			if name != nil && name.Type(p.lang.Grammar) == "qualified_identifier" {
+				name = name.ChildByFieldName("name", p.lang.Grammar)
+			}
+			if name == nil {
+				return ""
+			}
+			return name.Text(p.src)
+		},
+		paramsOf: func(n *gts.Node, p *parsed) *gts.Node {
+			if d := cDeclarator(n, p); d != nil {
+				return d.ChildByFieldName("parameters", p.lang.Grammar)
+			}
+			return nil
+		},
+		detectErrors: func(n *gts.Node, p *parsed, out map[string]bool) {
+			// A called function's result discarded with a (void) cast.
+			if n.Type(p.lang.Grammar) == "cast_expression" {
+				if t := n.ChildByFieldName("type", p.lang.Grammar); t != nil && strings.TrimSpace(t.Text(p.src)) == "void" {
+					out["ignored_error"] = true
+				}
+			}
+		},
+	}
+	if cpp {
+		prof.detectFields = memberAccess("field_expression", "argument", "field", map[string]bool{"this": true})
+	}
+	return prof
 }
 
 func jsMetricsProfile() metricsProfile {

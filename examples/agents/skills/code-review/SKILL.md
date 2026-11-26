@@ -31,10 +31,17 @@ If the repository is a pyra store (a `.okf/config.yaml` exists), run the Canon g
 
 ```bash
 pyra gate . --sarif > pyra.sarif     # blocking authority check; must pass to approve
-pyra relationships . --summary          # coverage, orphan, and broken-edge report across Canon
+pyra relationships . --summary --validate   # coverage, orphan, and broken-edge report; must pass
 ```
 
 Treat any gate-blocking finding as a `[BLOCKING]` review item in the output file. When a change touches behavior governed by Canon, cite the relevant artifact ID on the finding's `References:` line (the requirement or decision it implements or violates). If the repository is not a pyra store, skip this section.
+
+Then use the Pyra MCP tools to size the change before reading it:
+
+- `get_change_risk` (no arguments scores the staged diff; pass `ref` as `base..head` for a branch). Its directives name untested files, absent co-change partners, structural dependents, and governed Canon. Review every directive it returns.
+- `get_blast_radius` with `target` set to each changed file or key symbol. Check that the dependents it lists were considered, and that their tests still pass.
+
+These results are advisory evidence, not authority. If a result's `_meta.stale` is true, run `pyra intel update` and repeat the call.
 
 ---
 

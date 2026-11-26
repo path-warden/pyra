@@ -23,6 +23,7 @@ func (s *Server) handleGetContext(ctx context.Context, request mcp.CallToolReque
 	includeNeighbors := getArgBool(args, "include_neighbors", true)
 	depthF := getArgFloat(args, "depth")
 	compressionStr := getArgString(args, "compression")
+	scope := getArgString(args, "scope")
 
 	tokenBudget := int(tokenBudgetF)
 	if tokenBudget <= 0 {
@@ -46,7 +47,7 @@ func (s *Server) handleGetContext(ctx context.Context, request mcp.CallToolReque
 	// discover -> ground -> assemble loop so Canon is ranked first and grounded
 	// with citations. Reference-only stores keep the legacy assembly.
 	if s.store != nil && s.store.HasCanon() {
-		return s.contextUnified(query, tokenBudget, compressionStr)
+		return s.contextUnified(query, tokenBudget, compressionStr, scope)
 	}
 
 	result := ctxpkg.Assemble(s.search, ctxpkg.AssemblyOptions{

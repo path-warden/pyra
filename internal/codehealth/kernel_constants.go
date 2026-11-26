@@ -55,8 +55,19 @@ var maintCaps = map[string]float64{
 	"duplication": 2.0, "error_handling": 2.0,
 }
 
-// Performance detectors are not implemented; an empty table preserves a
-// truthful neutral score rather than fabricating evidence.
+// Performance markers (OKF-GZQ0FA2VP32F Requirement 1) deduct only from the
+// performance dimension (REQ-112, C3); their `dimensions` entries below are
+// performance-only. The category cap starts at 2.0, below the
+// maintainability structural cap, until the weights are calibrated.
 var perfWeight = map[string]float64{}
-var perfCategory = map[string]string{}
-var perfCaps = map[string]float64{"performance": 1.0}
+var perfCategory = map[string]string{
+	"io_in_loop": "performance", "query_in_loop": "performance", "regex_compile_in_loop": "performance",
+	"string_concat_in_loop": "performance", "sequential_await_in_loop": "performance",
+}
+var perfCaps = map[string]float64{"performance": 2.0}
+
+func init() {
+	for bm := range perfCategory {
+		dimensions[bm] = []string{"performance"}
+	}
+}

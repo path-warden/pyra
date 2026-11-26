@@ -13,8 +13,10 @@ import (
 	"time"
 
 	"github.com/chasedputnam/pyra/internal/agents"
+	"github.com/chasedputnam/pyra/internal/codeintel"
 	"github.com/chasedputnam/pyra/internal/coverage"
 	"github.com/chasedputnam/pyra/internal/distill"
+	"github.com/chasedputnam/pyra/internal/intelengine"
 	"github.com/chasedputnam/pyra/internal/intelligence"
 	"github.com/chasedputnam/pyra/internal/knowledge"
 	"github.com/chasedputnam/pyra/internal/lifecycle"
@@ -45,6 +47,15 @@ func emit(v any, jsonOut bool) {
 	switch x := v.(type) {
 	case intelligence.StatusResult:
 		_, _ = fmt.Fprintf(os.Stdout, "available=%t freshness=%s files=%d symbols=%d\n", x.Available, x.Freshness, x.Counts.Files, x.Counts.Symbols)
+		if len(x.Languages) > 0 {
+			_, _ = fmt.Fprintln(os.Stdout, "languages (coverage tier, files):")
+			for _, l := range x.Languages {
+				_, _ = fmt.Fprintf(os.Stdout, "  %-16s %-9s %d\n", l.Language, l.Tier, l.Files)
+			}
+		}
+		for _, d := range x.Diagnostics {
+			_, _ = fmt.Fprintf(os.Stdout, "diagnostic: %s\n", d)
+		}
 	case intelligence.RefreshResult:
 		_, _ = fmt.Fprintf(os.Stdout, "updated=%d revision=%s\n", x.Updated, x.Revision)
 	case intelligence.QueryResult:
@@ -59,7 +70,18 @@ func emit(v any, jsonOut bool) {
 	}
 }
 func openRepo(cmd *cobra.Command) (*intelligence.RepositoryBackend, error) {
-	return intelligence.NewRepository(repoRoot(cmd))
+	return newIntelRepository(repoRoot(cmd))
+}
+
+// newIntelRepository opens the repository intelligence backend for root with the
+// analysis engines injected, so analyzer-backed modes run the real engines
+// (OKF-27TJ9XVBF6DY). Every face constructs its backend through this helper.
+func newIntelRepository(root string) (*intelligence.RepositoryBackend, error) {
+	r, err := intelligence.NewRepository(root)
+	if err != nil {
+		return nil, err
+	}
+	return r.WithAnalyzer(intelengine.New(r.Root())), nil
 }
 
 func refreshRun(full bool) func(*cobra.Command, []string) error {
@@ -108,6 +130,22 @@ func statusRun(cmd *cobra.Command, _ []string) error {
 	return nil
 }
 
+// doctorRun is statusRun plus the manifest diagnostics import resolution
+// reports (OKF-N3GWW3KZRC56 error handling).
+func doctorRun(cmd *cobra.Command, _ []string) error {
+	r, err := openRepo(cmd)
+	if err != nil {
+		return err
+	}
+	out, err := r.Status(cmd.Context(), intelligence.StatusRequest{Operation: intelligence.OperationStatus, Detail: true})
+	if err != nil {
+		return err
+	}
+	out.Diagnostics = codeintel.ManifestDiagnostics(r.Root())
+	emit(out, jsonFlag(cmd))
+	return nil
+}
+
 func selectedAgents(cmd *cobra.Command) ([]agents.ID, error) {
 	values, _ := cmd.Flags().GetStringSlice("agent")
 	if len(values) == 0 {
@@ -145,7 +183,7 @@ func agentPlanRun(apply bool, remove bool) func(*cobra.Command, []string) error 
 			emit(plan, jsonFlag(cmd))
 			return nil
 		}
-		plan, err := agents.BuildPlan(root, ids)
+		plan, err := agents.BuildPlan(agents.BuildOptions{StoreRoot: root, Selected: ids})
 		if err != nil {
 			return err
 		}
@@ -498,6 +536,9 @@ func knowledgeRun(action string) func(*cobra.Command, []string) error {
 			if err != nil {
 				return err
 			}
+			if prev, loadErr := store.Load(); loadErr == nil {
+				model.CarryForward(prev)
+			}
 			if err := store.Save(model); err != nil {
 				return err
 			}
@@ -658,14 +699,26 @@ func workspaceRun(action string) func(*cobra.Command, []string) error {
 			emit(manifest, jsonFlag(cmd))
 		case "list":
 			emit(manifest.Repositories, jsonFlag(cmd))
-		case "status":
-			emit(map[string]any{"manifest": manifest, "analysis": manifest.Analyze(nil)}, jsonFlag(cmd))
-		case "rules":
-			emit(manifest.Rules, jsonFlag(cmd))
+		case "status", "rules":
+			// Conformance runs over the extracted contract and package edges
+			// (OKF-9S2QKMXCJ897 REQ-401), built when absent.
+			built, warning, err := workspace.EnsureEdges(cmd.Context(), manifest, false)
+			if err != nil {
+				return err
+			}
+			if warning != "" {
+				_, _ = fmt.Fprintln(os.Stderr, "warning: "+warning)
+			}
+			analysis := manifest.Analyze(built.Edges.Edges)
+			if action == "rules" {
+				emit(map[string]any{"rules": manifest.Rules, "violations": analysis.Violations, "cycles": analysis.Cycles}, jsonFlag(cmd))
+			} else {
+				emit(map[string]any{"manifest": manifest, "analysis": analysis, "failures": built.Edges.Failures}, jsonFlag(cmd))
+			}
 		case "update", "query":
 			backends := make(map[string]intelligence.Repository, len(manifest.Repositories))
 			for _, repository := range manifest.Repositories {
-				backend, openErr := intelligence.NewRepository(repository.Path)
+				backend, openErr := newIntelRepository(repository.Path)
 				if openErr == nil {
 					backends[repository.Identity.Name] = backend
 				}
@@ -698,7 +751,8 @@ func init() {
 	// Existing authority/query commands own these top-level names; the intel
 	// namespace below provides explicit intelligence variants.
 	rootCmd.AddCommand(intelCommand("status", "Show intelligence status", statusRun))
-	rootCmd.AddCommand(intelCommand("doctor", "Diagnose intelligence availability", statusRun))
+	rootCmd.AddCommand(intelCommand("doctor", "Diagnose intelligence availability, language coverage, and build manifests", doctorRun))
+	intelligenceRoot.AddCommand(intelCommand("status", "Show intelligence status and language coverage", statusRun))
 
 	for _, x := range []*cobra.Command{
 		intelCommand("init", "Initialize intelligence snapshot", refreshRun(true)),
@@ -799,5 +853,6 @@ func addUtilityRoutes() {
 	for _, n := range []string{"create", "add", "remove", "list", "status", "update", "query", "rules"} {
 		workspaceCmd.AddCommand(intelCommand(n, n+" workspace", workspaceRun(n)))
 	}
+	workspaceCmd.AddCommand(workspaceContractCommands()...)
 	rootCmd.AddCommand(intelCommand("whats-new [version]", "Show intelligence changes", whatsNewRun))
 }

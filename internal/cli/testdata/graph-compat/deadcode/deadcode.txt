@@ -1,0 +1,4 @@
+pyra dead-code — 1 candidate(s), 1 lines of cleanup impact
+  impact  tier     file                                     symbol
+       1  high     app.go                                   orphan
+

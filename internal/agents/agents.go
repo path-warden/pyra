@@ -95,6 +95,9 @@ Apply these rules to equivalent specification, planning, implementation, and rev
 - Before code exploration/change, query Pyra MCP: ` + "`find_decisions`" + ` (area), ` + "`get_artifact`" + ` (governing Canon), ` + "`get_context`" + ` (Canon-first context).
 - Accepted Canon is binding. On conflict, stop and report; never work around it.
 - After authority status/relationship changes, run ` + "`pyra rebuild .`" + ` before further grounding.
+- If an intelligence result's ` + "`_meta.stale`" + ` is true, run ` + "`pyra intel update`" + ` before relying on it.
+- If ` + "`_meta.omitted`" + ` is present, call the tool again with each entry's ` + "`retry`" + ` arguments (advance ` + "`offset`" + ` by ` + "`limit`" + `) before relying on partial results.
+- A ` + "`Canon governing <path>`" + ` hook notice cites binding Accepted Canon; read it with ` + "`get_artifact`" + ` before editing.
 
 ### Review and complete
 
@@ -103,13 +106,63 @@ Apply these rules to equivalent specification, planning, implementation, and rev
 - Claim completion only with test evidence, a passing gate, and no blocking relationship-integrity failures.
 - Keep ` + "`pyra`" + ` on PATH; repository-local MCP configuration starts ` + "`pyra serve`" + ` automatically.`
 
-func renderAgents(existing string) (string, error) {
+const kiroAppendix = `
+
+### Kiro CLI harness
+
+- Specs live at ` + "`.kiro/specs/`" + `; Pyra scans this directory by default.
+- MCP tools are available through the harness tool bridge; no manual server URL needed.
+- The ` + "`postToolUse`" + ` hook runs ` + "`pyra gate`" + ` automatically after file-writing tool calls.
+- With ` + "`pyra hooks install --context`" + `, ` + "`agentSpawn`" + ` adds a Pyra briefing (index freshness, governing Canon for changed files); it never blocks. Kiro CLI has no pre-edit context channel, so call ` + "`find_decisions`" + ` before editing governed files.
+- The on-save hook runs ` + "`pyra gate`" + ` when Canon or spec files change.
+- Invoke ` + "`pyra gate`" + `, ` + "`pyra project`" + `, and ` + "`pyra relationships`" + ` through the harness command execution.`
+
+const crewAppendix = `
+
+### Multi-agent authority protocol (Kiro Crew)
+
+When orchestrating subagents:
+
+#### Director responsibilities
+
+- Retrieve applicable Canon once via ` + "`get_context`" + ` (with ` + "`scope`" + ` if the work is area-specific) and distribute the grounded context (artifact IDs, status, relationships, and governing requirement text) to each subagent task prompt.
+- Run ` + "`pyra gate .`" + ` once after all subagent changes are merged, not per-subagent.
+- Run ` + "`pyra relationships . --summary --validate`" + ` after merge to catch cross-artifact integrity issues from concurrent edits.
+- Only the director or a human may approve, project, or change the status of Canon artifacts.
+
+#### Subagent responsibilities
+
+- Treat authority context received from the director as binding. Do not re-query the MCP server unless you modify a Canon artifact.
+- If you modify a Canon artifact, re-ground via ` + "`get_context`" + ` or ` + "`get_artifact`" + ` before proceeding and notify the director of the change.
+- Do not run ` + "`pyra gate`" + ` independently; the director consolidates gating.
+- Do not approve, project, or change status of Canon artifacts.
+
+#### Sub-module Canon in Crew
+
+- When assigning a subagent to a specific service, include that service's Canon artifact IDs and the root-level shared Canon artifact IDs in the task context.
+- For service-scoped work, use ` + "`get_context`" + ` with ` + "`scope`" + ` set to the service directory to prioritize that service's governing Canon.
+- Cross-module references (to root or sibling artifacts) must be declared in the relevant Canon; the gate resolves them via ancestor store walk.`
+
+// RenderOptions controls conditional appendices in the managed instructions.
+type RenderOptions struct {
+	Selected []ID
+	Crew     bool
+}
+
+func renderAgents(existing string, opts RenderOptions) (string, error) {
 	starts := strings.Count(existing, agentsBegin)
 	ends := strings.Count(existing, agentsEnd)
 	if starts > 1 || ends > 1 || starts != ends {
 		return "", fmt.Errorf("AGENTS.md contains malformed or duplicate Pyra managed markers")
 	}
-	block := agentsBegin + "\n" + managedInstructions + agentsEnd + "\n"
+	instructions := managedInstructions
+	if hasID(opts.Selected, Kiro) {
+		instructions += kiroAppendix
+	}
+	if opts.Crew {
+		instructions += crewAppendix
+	}
+	block := agentsBegin + "\n" + instructions + agentsEnd + "\n"
 	if starts == 1 {
 		start := strings.Index(existing, agentsBegin)
 		endRel := strings.Index(existing[start:], agentsEnd)

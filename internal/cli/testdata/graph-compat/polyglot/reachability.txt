@@ -1,0 +1,6 @@
+pyra graph — 40 symbols
+Entry points: 33 · reachable: 37 · unreachable: 3
+  unreachable: go:app/other.go#unusedHelper@3
+  unreachable: python:main.py#_orphan@9
+  unreachable: rust:src/util.rs#new@6
+

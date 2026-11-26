@@ -34,7 +34,7 @@ func TestParseIDsRejectsUnknownWithSupportedList(t *testing.T) {
 }
 
 func TestRenderAgentsCreatesAndPreservesContent(t *testing.T) {
-	got, err := renderAgents("# Existing\n\nKeep this.\n")
+	got, err := renderAgents("# Existing\n\nKeep this.\n", RenderOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,16 +47,17 @@ func TestRenderAgentsCreatesAndPreservesContent(t *testing.T) {
 		"regardless of skill, command, prompt, or workflow name", "Accepted Canon", "blocking",
 		"Before design", "approved requirements", "applicable Canon", "explicit human approval",
 		"Do not implement unapproved or failing authority", "stop and report", "test evidence",
+		"_meta.omitted", "retry", "Canon governing <path>",
 	} {
 		if !strings.Contains(got, required) {
 			t.Errorf("managed instructions missing %q", required)
 		}
 	}
-	if words := len(strings.Fields(managedInstructions)); words > 210 {
-		t.Errorf("managed instructions are too verbose: %d words (limit 210)", words)
+	if words := len(strings.Fields(managedInstructions)); words > 250 {
+		t.Errorf("managed instructions are too verbose: %d words (limit 250)", words)
 	}
 
-	again, err := renderAgents(got)
+	again, err := renderAgents(got, RenderOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +71,7 @@ func TestRenderAgentsCreatesAndPreservesContent(t *testing.T) {
 
 func TestRenderAgentsUpdatesOwnedBlock(t *testing.T) {
 	existing := "before\n" + agentsBegin + "\nold\n" + agentsEnd + "\nafter\n"
-	got, err := renderAgents(existing)
+	got, err := renderAgents(existing, RenderOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,8 +86,29 @@ func TestRenderAgentsRejectsMalformedMarkers(t *testing.T) {
 		agentsEnd + "\nmissing begin\n",
 		agentsBegin + "\na\n" + agentsEnd + "\n" + agentsBegin + "\nb\n" + agentsEnd,
 	} {
-		if _, err := renderAgents(existing); err == nil {
+		if _, err := renderAgents(existing, RenderOptions{}); err == nil {
 			t.Errorf("expected marker error for %q", existing)
 		}
+	}
+}
+
+// TestRenderAgentsKiroAppendixContextHooks proves the Kiro appendix describes
+// the opt-in context hooks (OKF-6XT62SP2VB99 REQ-605) only when Kiro is selected.
+func TestRenderAgentsKiroAppendixContextHooks(t *testing.T) {
+	kiro, err := renderAgents("", RenderOptions{Selected: []ID{Kiro}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"### Kiro CLI harness", "pyra hooks install --context", "agentSpawn", "never blocks", "no pre-edit context channel"} {
+		if !strings.Contains(kiro, want) {
+			t.Errorf("Kiro appendix missing %q", want)
+		}
+	}
+	plain, err := renderAgents("", RenderOptions{Selected: []ID{Claude}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(plain, "agentSpawn") {
+		t.Error("the Kiro appendix must render only for the kiro agent")
 	}
 }

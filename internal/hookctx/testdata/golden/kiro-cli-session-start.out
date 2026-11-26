@@ -1,0 +1,5 @@
+Pyra index: stale (indexed 1111111, HEAD 2222222)
+Accepted Canon: 2
+Governing Canon for changed files:
+- OKF-000000000PAY Payments OKF-000000000PAY (src/pay.go)
+- OKF-0000000LEDGR Payments OKF-0000000LEDGR (src/ledger.go)

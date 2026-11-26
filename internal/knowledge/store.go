@@ -261,6 +261,7 @@ func (s *Store) Regenerate(page Page) error {
 	if !found {
 		m.Pages = append(m.Pages, page)
 	}
+	m.reapplyCorrections()
 	return s.saveLocked(m)
 }
 

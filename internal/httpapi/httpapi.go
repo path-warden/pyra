@@ -34,6 +34,9 @@ type Config struct {
 	Timeout                 time.Duration
 	Logger                  *log.Logger
 	AllowNonLoopback        bool
+	// OpenRepository opens a workspace member's intelligence backend for
+	// tools called with `repo` (nil: intelligence.NewRepository).
+	OpenRepository workspace.Opener
 }
 
 type Server struct {
@@ -269,14 +272,7 @@ func (a *api) mcp(w http.ResponseWriter, r *http.Request) {
 	case "tools/list":
 		tools := make([]map[string]any, 0, len(mcpToolNames))
 		for _, name := range mcpToolNames {
-			tools = append(tools, map[string]any{
-				"name":        name,
-				"description": "Query repository intelligence: " + name,
-				"inputSchema": map[string]any{
-					"type":       "object",
-					"properties": map[string]any{"text": map[string]string{"type": "string"}, "query": map[string]string{"type": "string"}},
-				},
-			})
+			tools = append(tools, httpToolSchema(name))
 		}
 		writeRPCResult(w, req.ID, map[string]any{"tools": tools})
 	case "resources/list":
@@ -287,24 +283,46 @@ func (a *api) mcp(w http.ResponseWriter, r *http.Request) {
 			writeRPCError(w, req.ID, -32602, "tool not found")
 			return
 		}
-		text := ""
-		if raw := req.Params.Arguments["text"]; len(raw) > 0 {
-			_ = json.Unmarshal(raw, &text)
-		}
-		if text == "" {
-			if raw := req.Params.Arguments["query"]; len(raw) > 0 {
-				_ = json.Unmarshal(raw, &text)
+		args := make(map[string]any, len(req.Params.Arguments))
+		for k, raw := range req.Params.Arguments {
+			var v any
+			if json.Unmarshal(raw, &v) == nil {
+				args[k] = v
 			}
 		}
-		out, err := a.cfg.Repository.Query(r.Context(), intelligence.QueryRequest{
-			Operation: intelligence.OperationQuery,
-			Mode:      name,
-			Text:      text,
-			Limits:    intelligence.Limits{MaxResults: 20},
-		})
-		if err != nil {
-			writeRPCError(w, req.ID, -32603, err.Error())
-			return
+		var out any
+		if spec, ok := intelligence.ToolSpecByName(name); ok {
+			// Plan patches need the code-health session the stdio server
+			// holds; say so rather than silently returning the listing.
+			if id, _ := args["plan_id"].(string); name == "generate_refactoring_code" && strings.TrimSpace(id) != "" {
+				writeRPCError(w, req.ID, -32602, "plan_id is served by the stdio MCP server (pyra serve --mcp); the HTTP face lists deletion proposals only")
+				return
+			}
+			env, handled, err := workspace.CallTool(r.Context(), a.cfg.Root, spec, args, a.opener())
+			if !handled {
+				env, err = intelligence.CallTool(r.Context(), a.cfg.Repository, a.cfg.Root, spec, args)
+			}
+			if err != nil {
+				writeRPCError(w, req.ID, -32603, err.Error())
+				return
+			}
+			out = env
+		} else {
+			text, _ := args["text"].(string)
+			if text == "" {
+				text, _ = args["query"].(string)
+			}
+			res, err := a.cfg.Repository.Query(r.Context(), intelligence.QueryRequest{
+				Operation: intelligence.OperationQuery,
+				Mode:      name,
+				Text:      text,
+				Limits:    intelligence.Limits{MaxResults: 20},
+			})
+			if err != nil {
+				writeRPCError(w, req.ID, -32603, err.Error())
+				return
+			}
+			out = res
 		}
 		data, err := json.Marshal(out)
 		if err != nil {
@@ -324,6 +342,37 @@ func containsMCPTool(name string) bool {
 		}
 	}
 	return false
+}
+
+// httpToolSchema lists a tool with its typed intelligence spec when one exists,
+// so the HTTP and stdio MCP transports declare identical parameters. Tools the
+// stdio server serves from legacy handlers keep the text/query schema here.
+func httpToolSchema(name string) map[string]any {
+	spec, ok := intelligence.ToolSpecByName(name)
+	if !ok {
+		return map[string]any{
+			"name":        name,
+			"description": "Query repository intelligence: " + name,
+			"inputSchema": map[string]any{
+				"type":       "object",
+				"properties": map[string]any{"text": map[string]string{"type": "string"}, "query": map[string]string{"type": "string"}},
+			},
+		}
+	}
+	props := make(map[string]any, len(spec.Params))
+	for _, p := range spec.Params {
+		prop := map[string]any{"type": p.Type, "description": p.Description}
+		if p.Type == intelligence.ParamArray {
+			prop["items"] = map[string]string{"type": "string"}
+		}
+		props[p.Name] = prop
+	}
+	return map[string]any{
+		"name":        name,
+		"description": spec.Description,
+		"inputSchema": map[string]any{"type": "object", "properties": props},
+		"annotations": map[string]bool{"readOnlyHint": true, "destructiveHint": false},
+	}
 }
 func (a *api) health(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
@@ -491,3 +540,11 @@ func (a *api) sse(w http.ResponseWriter, r *http.Request) {
 	}
 }
 func (a *api) dashboard(w http.ResponseWriter, r *http.Request) { dashboard.Handler().ServeHTTP(w, r) }
+
+// opener returns the configured member opener.
+func (a *api) opener() workspace.Opener {
+	if a.cfg.OpenRepository != nil {
+		return a.cfg.OpenRepository
+	}
+	return func(root string) (intelligence.Repository, error) { return intelligence.NewRepository(root) }
+}

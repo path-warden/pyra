@@ -1,0 +1,20 @@
+[
+  {
+    "hooks": [
+      {
+        "command": "echo post",
+        "type": "command"
+      }
+    ],
+    "matcher": "Bash"
+  },
+  {
+    "hooks": [
+      {
+        "command": "pyra gate  # pyra-managed",
+        "type": "command"
+      }
+    ],
+    "matcher": "Write|Edit|MultiEdit"
+  }
+]

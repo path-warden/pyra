@@ -1,0 +1,82 @@
+Pyra repository intelligence: Repowise depth parity
+
+This release replaces name-level Repowise parity with behavior backed by Pyra's own engines, and makes the parity ledger say which capabilities are complete. Canon authority and `pyra gate` output are unchanged.
+
+Intelligence engine parity (OKF-27TJ9XVBF6DY):
+- `get_change_risk` now runs the change-risk engine and returns exactly what `pyra risk --json` returns for the same staged, commit, or range selector. It previously ranked files by size and symbol count.
+- `get_risk` reports, per file or directory target and in request order: temporal hotspot, primary owner and share, bus factor, dependents, co-change partners, prior fixes, and test-gap state. Unknown targets are reported unresolved with a reason and no numbers. With no targets it lists the top git hotspots.
+- `get_blast_radius`, `get_dependency_path`, and `get_execution_flows` now traverse the code graph. Blast radius reports hop distances (depth 2 by default, 4 at most). Paths fall back to the nearest common dependency. Flows are ranked by PageRank, and paths and flows report why they ended.
+- Every intelligence MCP tool declares typed parameters and accepts `text` or `query` as an alias for its primary argument, on both the stdio and HTTP MCP transports.
+- Every intelligence MCP result is a `{result, _meta}` envelope. `_meta` reports indexed_revision, live_head, stale, index_age_seconds, timing_ms, evidence_basis, and any ignored_arguments. HTTP `/v1/` responses keep their existing shape.
+- Without the analysis engines these tools return a typed `unavailable` error instead of placeholder scores.
+
+Parity ledger:
+- The ledger (schema 2) adds a `partial` status. An `implemented` entry must register a contract test, and ledger validation fails when one is missing. A `partial` entry must say what is missing.
+- Re-audit result: CLI 18 implemented, 23 partial, 8 pending; MCP 6 implemented, 11 partial, 1 pending. Nine capabilities Repowise documented after v0.47 are listed as pending.
+- Each implemented entry names its own behavioral contract test. Route smoke tests are rejected as contracts.
+- `make parity-docs` generates `docs/repowise-parity.md` from the ledger on demand.
+
+Fixes:
+- MCP and HTTP change-risk selectors are validated before they reach `git`. A ref that starts with `-`, contains whitespace or control characters, or packs a range into a single field is rejected, so values such as `--output=<file>` can no longer inject git options.
+- A freshly built intelligence index no longer reports itself stale. Pyra's own `.pyra/` directory is excluded from the working-tree digest.
+- Knowledge corrections and saved items now survive `pyra intel knowledge generate` and `expand`. Regeneration previously discarded them.
+- `get_risk` resolves absolute targets addressed through a symlinked repository root.
+- `pyra intel augment` and `pyra intel update` no longer fail with "refresh root differs from repository root" when the repository is reached through a symlinked path, such as the macOS /var → /private/var link.
+- Workspace membership and manifests addressed through a symlinked root are no longer rejected as escaping the root. Symlinks that do escape are still rejected.
+
+Documentation:
+- README documents the rewired tools, the `_meta` fields, and the ledger statuses, and a test checks that README flags exist.
+- The managed AGENTS.md instructions tell agents to refresh the index when `_meta.stale` is true.
+- The example code-review skill now calls `get_change_risk` and `get_blast_radius`.
+
+
+Graph edge resolution and language breadth (OKF-N3GWW3KZRC56):
+- Code intelligence now parses C, C++, and Kotlin in the default build, so the default language set is C, C++, Go, Java, JavaScript, Kotlin, Python, Rust, and TypeScript (with TSX). `.h` headers are read as C unless they contain C++-only constructs. Every default language has tags, import extraction, a code-health metrics profile (new for Java, Rust, C, C++, and Kotlin), and a receiver-type query where it has method receivers.
+- `pyra doctor` and the new `pyra intel status` report each language present with its coverage tier (`full`, `partial`, or `unparsed`) and file count. Files in unparsed languages still feed git intelligence and the snapshot. `pyra doctor` also reports build manifests it could not parse.
+- Every code-graph edge now records a kind (calls, references, imports, extends, implements, type_use), a resolution origin, and a fixed confidence: local_scope 0.95, import_resolved 0.90, receiver_typed 0.85, same_file 0.75, same_package 0.65, name_unique 0.55, name_ambiguous 0.30. A reference still links to every definition with its name; resolution only labels the links.
+- Receiver typing follows self/this, typed locals and parameters, constructor calls, Go method receivers, function return types, and typed fields.
+- Import resolution adds tsconfig/jsconfig path aliases, package.json and pnpm workspaces, go.mod module paths, JavaScript/TypeScript re-export barrels and Python package `__init__` re-exports (up to five levels), Java and Kotlin package directories, Rust module paths, and C/C++ includes, including the -I, -iquote, and -isystem directories of compile_commands.json at the repository root or one directory below. Imports no repository file defines become external package nodes (`external:<ecosystem>:<package>`).
+- `get_blast_radius`, `get_dependency_path`, and `get_execution_flows` accept `min_confidence`. The default floor, 0.50, excludes name_ambiguous edges. Blast-radius dependents report their path's weakest edge confidence, and paths and flows can now end with `confidence_floor` or `external`.
+- `pyra graph --edges` lists labelled edges, external packages, and per-kind resolution counts; `--min-confidence` filters it. The other `pyra graph` views, `pyra dead-code`, and `pyra gate` (with or without `--risk`) produce the same output as before, which goldens enforce.
+- The intelligence snapshot schema is now 2: snapshot edges carry kind, origin, and confidence. Schema-1 snapshots are still read; their edges count as name_unique and results report `evidence_basis: legacy_snapshot` until `pyra intel reindex`.
+- Measured on the Pyra repository (2026-09-28 working tree): 11,479 calls edges, of which 4,283 (37.3%) carry an origin stronger than name_ambiguous (import_resolved 573, receiver_typed 878, same_file 1,596, same_package 1,196, name_unique 40). Of the 7,196 name_ambiguous calls edges, 6,686 are name matches the resolver proved coincidental: 3,275 are calls on a receiver of a standard-library or dependency type, 638 are names bound to an external import, 2,751 lost to a candidate a stronger origin selected, and 22 are method-only or other-language matches. Only 510 are undecided, so 89.4% of the edges the resolver could decide are resolved. The spec's target of 80% of all calls edges is not met, because every coincidental name match is kept as an edge.
+- The `make build` binary grew 3.0% (44.6 MB to 45.9 MB on darwin/arm64). `make size-check` fails above 35% growth over the committed baseline.
+
+Workspace contract layer (OKF-9S2QKMXCJ897):
+- Workspaces now build cross-repository edges. HTTP providers come from OpenAPI 3.x documents and from Go (net/http, chi, gin, echo), Python (FastAPI, Flask, Django), JavaScript/TypeScript (Express, NestJS), and Spring (Java, Kotlin) routes. HTTP consumers come from fetch, axios, requests, httpx, Go net/http, RestTemplate, and WebClient calls. Package edges come from go.mod, package.json, pyproject.toml, requirements*.txt, Cargo.toml, and pom.xml dependencies on another member.
+- Only literals produce links. A link is `exact` when method and normalized path match a provider with a known mount prefix, and `candidate` when the provider's prefix is defined in another file or a configured `service_bases` prefix was stripped. A consumer whose URL or method is computed is recorded as unmatched with a reason (`dynamic_url`, `unknown_base`, `computed_method`) and never guessed.
+- Contracts and edges are written to `.pyra/intelligence/workspace/contracts.json` and `edges.json` under the workspace root, never a Canon root.
+- `pyra workspace status` and `rules` now evaluate dependency rules and cycle detection over those edges instead of an empty set.
+- New `pyra workspace check` exits 1 on a forbidden edge or cross-repository cycle and 0 otherwise, with `--json`, `--sarif`, `--rebuild`, and `--strict`. It does not affect `pyra gate`.
+- New `pyra workspace breaking --repo <member> --base <rev>` reports removed operations, removed response properties, newly required request properties, and property type changes between two revisions of a member's OpenAPI documents, each with its linked consumers. A missing or unparsable document makes the comparison `uncertain`.
+- New `pyra workspace scan` (re-extract and summarize) and `pyra workspace diagnostics` (unavailable members, manifest problems, unmatched consumers).
+- `get_blast_radius`, `get_conformance`, `get_architecture`, `list_repos`, and `search_codebase` accept `repo` (a member name or `all`) on both MCP transports, and every item names its repository. With `repo=all`, blast radius adds the consumers in other members linked to the affected provider contracts, and conformance and architecture use the cross-repository edges.
+- A workspace member whose directory is missing no longer makes the manifest fail to load. It is reported as unavailable and the other members keep working.
+- Fix: directory walks rooted at a symlinked path (such as macOS /var → /private/var) no longer skip every file.
+
+
+Agent context hooks and MCP surface (OKF-6XT62SP2VB99):
+- New opt-in context hooks for Claude Code, Codex, and Kiro CLI: `pyra hooks install --context`, or `pyra init --context-hooks` for the selected agents. Plain `pyra hooks install` still installs only the gate hooks, and the gate hook entries are byte-identical to before.
+- At session start (Claude Code and Codex `SessionStart`, Kiro CLI `agentSpawn`) the agent receives a briefing: index freshness against HEAD, the number of Accepted Canon artifacts, and the Accepted Canon governing each file changed in the working tree. It is trimmed by whole entries to `hooks.briefing_max_chars` (default 1500).
+- Before a file is written (`PreToolUse` on Write/Edit in Claude Code and Codex) the agent receives `Canon governing <path>: <ID> <title>` for the Accepted Canon the change-aware gate would cite. Each artifact is cited once per session. The session state in `.pyra/intelligence/hooks/` is the only file the hooks write, and it is pruned after 7 days. Ungoverned files produce no output.
+- Context hooks never block, deny, or rewrite a tool call, always exit 0, and print nothing on an error, a malformed payload, or after 2 seconds. Set `PYRA_HOOK_DEBUG=1` to see the reason on stderr.
+- `pyra hooks status` now reports the gate and context hooks separately, and `pyra hooks uninstall` removes both.
+- Intelligence MCP results are no longer truncated mid-text. A result over the budget (`--max-result-chars` / 4 tokens, measured with the offline token estimator) sheds whole list entries in a fixed per-tool order, and then elides the longest strings of the last item. It stays valid JSON, and `_meta.omitted` lists each removed class with its count and the retry arguments (`offset`, `limit`) that fetch it. Every paged intelligence tool accepts `offset`. Authority and Reference tools keep their existing truncation.
+- Tool profiles select the intelligence tools the stdio MCP server registers: `default` (the new default), `lean`, or `all`, set with `mcp.tools.profile`, `add`, and `remove` in `.okf/config.yaml` or with `pyra serve --tools`. Authority, grounding, code-intelligence, and Reference tools are always registered. Tools that write intelligence state are opt-in. The code-health, dead-code, git, and graph tools are always registered too, because Accepted Canon requires them. Upgrade note: `default` no longer registers `get_execution_flows`, `get_dependency_path`, `get_conformance`, `generate_refactoring_code`, or `list_repos`. Use `--tools all` or `mcp.tools.add` to keep them.
+- The token estimator no longer downloads its encoding for budgeting. It uses a locally cached `cl100k_base`, and otherwise four characters per token.
+
+
+Performance detection, refactoring plans, and triage (OKF-GZQ0FA2VP32F):
+- Code health now scores the performance dimension, which was previously always 10.0. The new markers are io_in_loop, query_in_loop, regex_compile_in_loop, string_concat_in_loop, and sequential_await_in_loop. Each fires on a file, network, subprocess, database, or regex-compile call inside a loop body in any default language, on string `+=` accumulation, or on an await in a statement loop. Loops include callbacks such as forEach and map.
+- A loop that calls a repository function reaching one of those sinks within three code-graph hops, over edges at or above the 0.50 confidence floor, is reported with the call chain.
+- Every performance finding is labelled `actionable`, `expected`, or `investigate`, and `grows_with_data`, `bounded`, or `unknown`. Its remediation starts with `advisory:`.
+- `expected` findings are file-system or subprocess repetition with no batch form, and chunked loops. They are not scored and are hidden by default with an `expected_hidden` count; `pyra health --all` shows them.
+- Performance findings deduct only from the performance dimension, under a 2.0 cap. Defect and maintainability scores, and the per-file refactoring `suggestion` label, are unchanged.
+- New `pyra health --refactoring-targets` lists ranked plans: Extract Class, Extract Helper, Split File, Break Cycle, and Move Method. Each plan lists the symbols, fields, spans, or edges it moves or cuts, with its blast radius (external callers and co-change partners), effort in lines, benefit, and a stable ID. Plans are ranked by benefit × (1 + PageRank) / effort. `get_health` with `include: ["plans"]` returns the same plans.
+- `generate_refactoring_code` accepts `plan_id`. It returns a diff verified with `git apply --check` against a temporary index only for mechanical edits: identical free functions in one file, rewritten to delegate (Go, Python, JavaScript, TypeScript), or `proposal:<symbol-id>` deletion of an unreferenced function. Other plans return their steps with `patch_available: false` and a reason. The existing deletion proposals are now built from the working tree and verified the same way. Nothing is ever applied.
+- New finding triage. Every finding has a fingerprint. `pyra health triage <fingerprint> --status false_positive|acknowledged|resolved --reason <text>` records it in `.pyra/intelligence/triage.json`.
+  - `false_positive` is hidden and unscored; `--include-triaged` shows it.
+  - `acknowledged` is shown with its status.
+  - `resolved` stays hidden until the file's content changes.
+  - The opt-in MCP tool `set_finding_status` records the same state when named in `mcp.tools.add`.
+  - Triage is never written to a Canon root, and `pyra gate` output is unchanged by it.

@@ -28,6 +28,13 @@ type Symbol struct {
 	EndByte      int     `json:"end_byte"`
 	Signature    string  `json:"signature"`
 	Parent       *string `json:"parent,omitempty"`
+
+	// Resolution inputs for references (not serialized): the receiver text of
+	// a member reference, the grammar field the name occupies in its parent,
+	// and the name node's start byte.
+	recv      string
+	nameField string
+	nameByte  int
 }
 
 // Defect is a syntax error (an ERROR or MISSING node) reported by Check.

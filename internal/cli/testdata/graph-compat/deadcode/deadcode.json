@@ -1,0 +1,14 @@
+{
+  "candidates": [
+    {
+      "id": "go:app.go#orphan@7",
+      "name": "orphan",
+      "kind": "function",
+      "file": "app.go",
+      "tier": "high",
+      "impact": 1
+    }
+  ],
+  "total_impact": 1
+}
+

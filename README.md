@@ -122,15 +122,15 @@ Every result carries a stable **symbol-id** — `<lang>:<relpath>#<name>@<line>`
 > [!TIP]
 > This is deliberately *not* an LSP: it is purely syntactic, token-cheap, and offline. It replaces an agent's habit of grepping and reading whole files with one symbol at a time, by exact bytes. It never mutates source, honors `.gitignore`, and confines traversal to the working root.
 
-Supported languages by default (to keep the binary size small): 
-- Go
-- Python
-- JavaScript
-- TypeScript/TSX
-- Java
-- Rust
+The default build parses nine languages: **C, C++, Go, Java, JavaScript, Kotlin, Python, Rust, and TypeScript** (including TSX). `.h` headers are read as C unless they contain C++-only constructs such as `class`, `namespace`, or `template<`. Other languages require building from source (see [Additional Language Grammar Inclusions](#additional-language-grammar-inclusions)).
 
-Additional languages require building from source (see [Installation](#installation) below).
+`pyra doctor` and `pyra intel status` report each language present in the repository with its file count and one of three **coverage tiers**:
+
+| Tier | Meaning |
+|---|---|
+| `full` | Definition and reference tags, import extraction, a code-health metrics profile, and, for languages with method receivers, a receiver-type query. Every default language is `full`. |
+| `partial` | Tags and a profile, but missing import extraction, a metrics profile, or the receiver-type query. |
+| `unparsed` | No grammar in the build. The files still feed git intelligence (hotspots, ownership, co-change) and the intelligence snapshot, but not the code graph. |
 
 Repository indexing, evidence-backed retrieval, knowledge generation, analysis, coverage, security scanning, workspaces, HTTP/dashboard access, provider configuration, and editor/client integrations are covered in [Repository intelligence](#repository-intelligence).
 
@@ -255,7 +255,74 @@ The default stdio mode remains available for local MCP clients:
 pyra serve . --mcp
 ```
 
-It exposes the existing authority and code-intelligence tools plus 17 read-only repository-intelligence tools for answers, context, symbols, search, risk, health, architecture, dependency paths, execution flows, blast radius, conformance, repository lists, and reviewable refactoring proposals.
+It exposes the existing authority and code-intelligence tools plus 17 read-only repository-intelligence tools for answers, context, symbols, search, risk, health, architecture, dependency paths, execution flows, blast radius, conformance, repository lists, and reviewable refactoring proposals. The `default` [tool profile](#tool-profiles) registers the most-used subset; use `--tools all` for every tool.
+
+#### Change risk, blast radius, and graph queries
+
+Five of those tools run the same engines as the CLI rather than reading the snapshot:
+
+| Tool | Parameters | Result (`result.data`) |
+|---|---|---|
+| `get_change_risk` | `mode` (`staged` default, `commit`, `range`), `ref`, `base`, `head` | Byte-identical to `pyra risk --json` for the same change: ranking, percentile, raw score, drivers, and directives. `ref` also accepts the `pyra risk` syntax (`<sha>` or `base..head`). |
+| `get_risk` | `targets` (files or directories, in result order) | Per target: `hotspot`, `owner`, `owner_share`, `bus_factor`, `dependents`, `co_change`, `prior_fixes`, and `test_gap` (`tested`, `untested`, `unknown`). Directories aggregate their files and report `files`. A target Pyra cannot resolve is `resolved: false` with an `unresolved_reason` and no numeric fields. No targets returns the top git hotspots. |
+| `get_blast_radius` | `target` (symbol id, name, file, or directory), `depth` (default 2, maximum 4), `min_confidence` | Reverse dependents from the code graph, each with its `hops` distance and the weakest edge `min_confidence` on its path, sorted by distance. |
+| `get_dependency_path` | `from`, `to`, `min_confidence` | The shortest code-graph path, or `nearest_common` when no direct path exists, with a `termination` of `reached_target`, `leaf`, `confidence_floor` (the only onward edges fell below the floor), or `external` (they led only to external packages). |
+| `get_execution_flows` | `entries` (default: detected entry points), `depth` (default 6, maximum 12), `min_confidence` | Call paths ranked by the PageRank of their members. Each flow ends with a `termination` of `leaf`, `depth_limit`, `cycle`, `confidence_floor`, or `external`. |
+
+The three graph tools only follow edges whose confidence is at least `min_confidence` (0–1). The default, 0.50, excludes `name_ambiguous` edges, the ones that matched a name defined in several places without anything selecting one. Each result reports the floor it applied as `min_confidence`. See [Code graph](#code-graph) for the origins and their confidence values.
+
+Every intelligence tool declares typed parameters, and also accepts `text` or `query` as an alias for its primary argument. Every result is an envelope, `{"result": …, "_meta": …}`, where `_meta` reports:
+
+- `indexed_revision`: the revision of the intelligence snapshot (empty when there is none).
+- `live_head`: the current `git rev-parse HEAD` (empty outside git).
+- `stale`: `true` when the snapshot no longer matches the working tree. Treat stale results as stale evidence and run `pyra intel update`.
+- `index_age_seconds` and `timing_ms`.
+- `evidence_basis`: `snapshot`, `live_git`, `live_graph`, or `mixed`. It is `legacy_snapshot` when a snapshot-backed tool read a snapshot written before edges carried resolution metadata; such edges count as `name_unique`. Run `pyra intel reindex` to rebuild it.
+- `ignored_arguments`: any argument the tool does not declare. The call still completes.
+
+The envelope applies to MCP only. The HTTP `/v1/` API, which the TypeScript client and VS Code extension use, keeps its `QueryResult` shape. The only addition is an optional `data` field that carries the structured engine result for these five tools.
+
+Intelligence tool results are kept within a response budget of `--max-result-chars` (default 12000), about that many characters. Fit is measured with the same token estimator `compression_stats` uses, run offline: it uses tiktoken's `cl100k_base` only when that encoding is already in the local tiktoken cache, and otherwise counts four characters per token. The character budget is converted to tokens at the result's own characters-per-token ratio, so results are shed at the same size whether or not the cache is present. An oversized result is never cut mid-text, and it always stays valid JSON:
+
+1. Pyra removes whole entries from the end of the tool's result lists, in a fixed order per tool. For example, `get_blast_radius` sheds `data.dependents` first, then `items`, then `data.roots`. At least one item is kept.
+2. If the one remaining item is still over the budget, its longest string fields are replaced with `"[elided N chars]"`.
+3. Each removal is recorded in `_meta.omitted`:
+
+```json
+"omitted": [
+  {"class": "data.dependents", "count": 122, "retry": {"target": "internal/store/store.go", "offset": 0, "limit": 6, "shed_class": "data.dependents"}},
+  {"class": "items", "count": 13, "retry": {"target": "internal/store/store.go", "offset": 7, "limit": 6, "shed_class": "items"}},
+  {"class": "field:summary", "count": 1}
+]
+```
+
+`count` is how many entries of that list were removed. `retry` is the original arguments plus `offset`, `limit`, and `shed_class`, and is sized so the retried response fits the budget. `shed_class` makes `offset` and `limit` page only that list; the other lists keep their normal first window. To retrieve all `count` entries, call the tool again with `retry`, then keep advancing `offset` by `limit`. Every intelligence tool that pages accepts `offset` and `shed_class`. Without `shed_class`, `offset` skips entries of `items` and of the tool's shed-able `data` lists together. A `field:` omission records an elided string and has no `retry`; read the source directly (for example with `source` or `outline`). The legacy authority, code-intelligence, and Reference tools keep their existing `--max-result-chars` truncation.
+
+#### Tool profiles
+
+Tool profiles choose which intelligence tools the stdio MCP server registers:
+
+| Profile | Tools |
+|---|---|
+| `lean` | `get_answer`, `get_symbol`, `search_codebase`, `get_risk`, `get_change_risk`, `get_blast_radius` |
+| `default` | `lean`, plus `get_why`, `get_overview`, and `get_architecture` |
+| `all` | Every repository-intelligence tool that is not opt-in |
+
+The authority, grounding, code-intelligence, and Reference tools are always registered, including `get_context`, `find_decisions`, and `get_artifact`, whatever the profile. So are the code-health, dead-code, git, and graph tools (`get_health`, `get_dead_code`, `get_hotspots`, `get_ownership`, `get_graph_centrality`, `get_communities`, `get_cycles`), because Accepted Canon requires them whenever the MCP server runs (OKF-9YDTJPJ59W6X REQ-1003, the dead-code REQ-503, OKF-BGBM6E7V1CPH REQ-503, OKF-SGZ2E6T4HZZM REQ-602). Configure the profile in `.okf/config.yaml`:
+
+```yaml
+mcp:
+  tools:
+    profile: lean                 # default | lean | all
+    add: [get_execution_flows]    # applied after the profile
+    remove: [get_change_risk]     # applied after add
+```
+
+`pyra serve . --mcp --tools all` overrides the configured profile. `add` and `remove` still apply after it. If a profile or tool name is unknown, the server starts with the plain `default` profile and prints a warning that names the value. Naming an always-registered tool in `add` or `remove` also prints a warning, but that name is then ignored. A tool that writes intelligence state is opt-in: it is registered only when `add` names it, and it is annotated as neither read-only nor destructive. No opt-in tool ships yet. The HTTP `/mcp` face keeps its fixed tool list.
+
+#### How complete is Repowise parity?
+
+The machine-readable parity ledger in `internal/intelligence/parity_manifest.json` records every Repowise CLI and MCP capability with one of four statuses. An entry is `implemented` only when a registered contract test proves its behavior against a fixed fixture. A `partial` entry has a route whose behavior does not yet satisfy its requirement, and its note says what is missing. `pending` entries name planned routes. Run `make parity-docs` to generate a readable inventory from it at `docs/repowise-parity.md`. The file is not committed.
 
 ### Multi-repository workspaces
 
@@ -269,7 +336,75 @@ pyra workspace update --root /work
 pyra workspace query "ValidateToken" --root /work
 ```
 
-Federated queries use bounded concurrency, attribute every result or failure to its repository, and preserve partial failures. Canonical path checks reject duplicate identities, escaping paths, and unsafe symlinks. Workspace analysis also covers explicit cross-repository edges, cycles, conformance, and external dead-code consumers.
+Federated queries use bounded concurrency, attribute every result or failure to its repository, and preserve partial failures. Canonical path checks reject duplicate identities, escaping paths, and unsafe symlinks. A member whose directory has gone missing stays configured and is reported as unavailable, without blocking the other members.
+
+#### Cross-repository contracts
+
+`pyra workspace scan` reads each member and builds two kinds of cross-repository edge. The results are stored in `.pyra/intelligence/workspace/contracts.json` and `edges.json` under the workspace root, never in a Canon root. Every other workspace command builds them on first use.
+
+- **HTTP edges** link a consumer's call to a provider's route.
+- **Package edges** link a member's manifest dependency to the member that declares that package or module name. The manifests read are `go.mod` (`module`, `require`), `package.json` (`name` and dependency sections), `pyproject.toml` (`project` and Poetry), `requirements*.txt`, `Cargo.toml`, and `pom.xml` (one module plus a local parent). Nothing is resolved against a registry.
+
+Providers are extracted from:
+
+| Language | Frameworks | Routes read |
+|---|---|---|
+| OpenAPI 3.x (JSON or YAML) | — | Every operation, with the `servers[0].url` path as a prefix. Files named `openapi*`/`swagger*`, or with a top-level `openapi: 3.*`. |
+| Go | net/http, chi, gin, echo | `http.HandleFunc`/`Handle` (including Go 1.22 `"GET /path"` patterns), chi `Get`/`Post`/…/`Method`/`Handle`, `Route` and `Mount` prefixes, gin and echo verbs, `Any`, `Handle`/`Add`, and `Group` prefixes. |
+| Python | FastAPI, Flask, Django | `@app.get`/`@router.post`/`api_route`, `APIRouter(prefix=)` with `include_router(prefix=)`, `@app.route(methods=)`, `Blueprint(url_prefix=)` with `register_blueprint`, and Django `path()`/`re_path()`/`url()` with `include()` prefixes across `urls.py` files. |
+| JavaScript, TypeScript | Express, NestJS | `app.get`/`router.post`/`all`, `app.route('/p').get()`, `app.use('/p', router)` mounts, and `@Controller('p')` with `@Get(':id')`-family decorators. |
+| Java, Kotlin | Spring | Class-level `@RequestMapping` with method-level `@GetMapping`/`@PostMapping`/`@PutMapping`/`@PatchMapping`/`@DeleteMapping`/`@RequestMapping(method=)`. |
+
+Consumers are extracted from `fetch` and `axios` (including `axios.create({ baseURL })` instances in the same file) in JavaScript and TypeScript, `requests` and `httpx` (including `httpx.Client(base_url=)`) in Python, `http.Get`/`Post`/`Head`/`PostForm`/`NewRequest[WithContext]` in Go, and Spring `RestTemplate` and `WebClient` in Java.
+
+A route or call contributes only what can be read from literals. That includes string literals, `+` concatenation, template and f-strings, and Go `fmt.Sprintf`, with identifiers bound to literals in the same file. A substitution that fills a whole path segment (`/users/${id}`) becomes a path parameter. Paths are normalized, so `{id}`, `:id`, and `<int:id>` all read as `{}`. Each contract is identified as `http::<METHOD>::<path>`, and links are labelled:
+
+| Label | Meaning |
+|---|---|
+| `exact` | The consumer's method and path equal a provider's, and the provider's mount prefix is known. |
+| `candidate` | They match only after ignoring a provider prefix defined in another file (a router passed in as a parameter, or a blueprint registered elsewhere), or after stripping one of the provider's `service_bases`. |
+| unmatched | The consumer is recorded but never linked, with a reason: `dynamic_url` (a path segment is computed), `unknown_base` (the host or base comes from a variable, the environment, or another file), or `computed_method`. |
+
+A route that accepts every method (`ANY`), such as `http.Handle`, Django, or `@RequestMapping` without `method`, matches any consumer method. `service_bases` in the workspace manifest (`.pyra/intelligence/workspace.json`) lists the path prefixes a gateway adds in front of a provider:
+
+```json
+{ "service_bases": { "service-a": ["/service-a"] } }
+```
+
+`pyra workspace diagnostics` lists unavailable members, manifests that could not be parsed, and every unmatched consumer with its reason.
+
+#### Conformance and CI
+
+`rules.allowed` and `rules.forbidden` in the manifest take `from->to` repository pairs, with `*` as a wildcard. `pyra workspace status` and `pyra workspace rules` evaluate them, and cycle detection, over the extracted edges. `pyra workspace check` exits 1 on a forbidden edge or a cross-repository cycle and 0 otherwise. It prints text, `--json`, or `--sarif` (rule IDs `workspace-forbidden-edge`, `workspace-cycle`, and `workspace-member-unavailable`, located at the consumer's file and line). `--rebuild` re-extracts first, and `--strict` also fails when a member is unavailable. The command is separate from `pyra gate`, and gate output never changes.
+
+```yaml
+# .github/workflows/workspace.yml
+- name: Workspace conformance
+  run: |
+    pyra workspace check --root . --rebuild --sarif > workspace.sarif
+- uses: github/codeql-action/upload-sarif@v3
+  if: always()
+  with:
+    sarif_file: workspace.sarif
+```
+
+#### Breaking-change guard
+
+```bash
+pyra workspace breaking --repo service-a --base origin/main --root /work
+```
+
+The guard compares each OpenAPI document of the member between `--base` and `--head` (the default is the working tree), or only the document given with `--spec`. It reports removed operations, removed response properties (`200`, `201`, and `default`, following local `$ref`s), request properties that became required, and property type changes. Each finding lists the consumers linked to the affected operation. When either revision's document is missing or does not parse, the comparison is `uncertain` and no removals are reported. The command exits 1 on a breaking change, or, with `--strict`, on an uncertain comparison.
+
+#### Workspace MCP tools
+
+`get_blast_radius`, `get_conformance`, `get_architecture`, `list_repos`, and `search_codebase` accept `repo`:
+
+- A member name runs the tool on that member.
+- `all` computes the cross-repository result. That is blast radius plus the consumers in other members linked to the affected provider contracts, rule violations and cycles, the contract and package edges with evidence, member availability, or a federated search.
+- Omitting `repo` runs the tool on the served repository.
+
+Every item names its `repository`, and a member failure is reported without dropping the other members' results.
 
 ### TypeScript, VS Code, agents, and plugins
 
@@ -279,7 +414,7 @@ Federated queries use bounded concurrency, attribute every result or failure to 
 - Claude and Codex plugin assets are under `plugins/`.
 - Release/container packaging runs as a non-root user and keeps repository state in the configured volume.
 
-For the complete capability matrix, provider behavior, transport security rules, and packaging notes, see [`docs/intelligence.md`](docs/intelligence.md).
+For the capability-by-capability status of Repowise parity, see the ledger in `internal/intelligence/parity_manifest.json`, or run `make parity-docs` to render it as `docs/repowise-parity.md`.
 
 ---
 
@@ -307,7 +442,16 @@ make build
 
 The binary is **pure Go**, and cross-compiles to every target with a plain `go build`. The code intelligence functionality uses a pure-Go tree-sitter runtime. 
 
-`make build` embeds only the existing grammars for the supported languages (via `grammar_subset` build tags) to maintain a lean binary. A plain `go install`/`go build` without those tags embeds the runtime's full grammar set and produces a larger binary.
+`make build` embeds only the grammars of the default language set, selected by these build tags in the Makefile's `CODEINTEL_TAGS`:
+
+```text
+grammar_subset
+grammar_subset_c grammar_subset_cpp grammar_subset_go grammar_subset_java
+grammar_subset_javascript grammar_subset_kotlin grammar_subset_python
+grammar_subset_rust grammar_subset_typescript grammar_subset_tsx
+```
+
+A plain `go install`/`go build` without those tags embeds the runtime's full grammar set and produces a binary about twice as large. It still parses only the default languages, because a language also needs a registry entry in `internal/codeintel/registry/<language>/` (`tags.scm`, `imports.scm`, `locals.scm`, `types.scm`, and `profile.json`) and a loader in `internal/codeintel/registry.go`. `TestRegistryMatchesBuildTags` fails when a registry entry has no matching Makefile tag. `make size-check` fails when the `make build` binary grows more than 35% past the committed baseline in `internal/codeintel/testdata/size_baseline.txt`.
 
 ---
 
@@ -503,6 +647,7 @@ Install the on-write hook so the gate runs inside the agent loop:
 
 ```bash
 pyra hooks install --claude     # PostToolUse hook → pyra gate after Write/Edit
+pyra hooks install --context    # optional: session briefing + pre-edit governing-Canon notice (Claude Code, Codex)
 ```
 
 **Kiro** (specs in `.kiro/specs/`, hooks in `.kiro/hooks/` for the IDE and `.kiro/agents/*.json` for the CLI):
@@ -528,7 +673,7 @@ In rough order of use. Store-scoped commands default to the current directory (`
 
 | Command | Purpose |
 |---|---|
-| `pyra init [path]` | Scaffold a store, update repository-local `AGENTS.md`, configure selected MCP clients, and install applicable local hooks. `--agents-only` updates only `AGENTS.md` and selected MCP client files, skipping store configuration, Canon directories, and hooks. Flags: `--agent` (repeatable: `claude`, `codex`, `opencode`, `pi`, `kiro`), `--agents-only`, `--kiro-agent` (select among multiple Kiro CLI agents), `--list-agents`, `--repository-key`, `--canon-root` (repeatable), `--ticketing`, `--force`, `--quiet`. |
+| `pyra init [path]` | Scaffold a store, update repository-local `AGENTS.md`, configure selected MCP clients, and install applicable local hooks. `--agents-only` updates only `AGENTS.md` and selected MCP client files, skipping store configuration, Canon directories, and hooks. Flags: `--agent` (repeatable: `claude`, `codex`, `opencode`, `pi`, `kiro`), `--agents-only`, `--kiro-agent` (select among multiple Kiro CLI agents), `--crew` (Kiro hooks into every agent config), `--context-hooks` (also install the opt-in [context hooks](#agent-context-hooks) for the selected Claude Code, Codex, and Kiro CLI agents), `--list-agents`, `--repository-key`, `--canon-root` (repeatable), `--ticketing`, `--force`, `--quiet`. |
 
 ### Authoring Canon
 
@@ -578,9 +723,23 @@ A persistent two-tier (file + symbol) dependency graph built from code intellige
 
 | Command | Purpose |
 |---|---|
-| `pyra graph [store]` | Query the code dependency graph. Subviews: `--centrality` (PageRank hubs), `--communities` (logical modules via label propagation), `--cycles` (dependency cycles / SCCs), `--reachability` (reachable-from-entry-points vs. the unreachable rest). Flags: `--limit`, `--scope`, `--node-cap`, `--json`. |
+| `pyra graph [store]` | Query the code dependency graph. Subviews: `--centrality` (PageRank hubs), `--communities` (logical modules via label propagation), `--cycles` (dependency cycles / SCCs), `--reachability` (reachable-from-entry-points vs. the unreachable rest), `--edges` (labelled edges with kind, origin, and confidence, plus external packages and per-kind resolution counts). Flags: `--limit`, `--scope`, `--node-cap`, `--min-confidence` (with `--edges`), `--json`. |
 
-Symbol nodes (keyed by symbol-id) + file nodes; reference edges resolved by the same honest name-matching `callers` uses (edge to every matching definition on a name collision, never a guessed target). Analyses are standard and self-contained — PageRank, deterministic label propagation, Tarjan SCC, and entry-point reachability (whose unreachable set feeds dead-code detection). Betweenness centrality and Leiden are intentionally deferred.
+Symbol nodes (keyed by symbol-id) + file nodes. A reference creates an edge to every definition with the referenced name, the same honest name matching `callers` uses, so a name collision never loses a link. Each edge is then labelled with how it was resolved:
+
+| Origin | Confidence | Selected when |
+|---|---|---|
+| `local_scope` | 0.95 | The name is bound in the referencing scope (a nested function or local). |
+| `import_resolved` | 0.90 | An import binds the name, or its receiver (`pkg.Func`, `ns.fn`), to the target's file. |
+| `receiver_typed` | 0.85 | The receiver's type owns the method: `self`/`this`, a typed local or parameter, a constructor call, a Go method receiver, or a typed field. |
+| `same_file` | 0.75 | It is the only matching definition in the referencing file. |
+| `same_package` | 0.65 | It is the only matching definition in the referencing directory. |
+| `name_unique` | 0.55 | It is the only matching definition in the repository. |
+| `name_ambiguous` | 0.30 | One of several matches, and nothing stronger selected it (or something selected another). |
+
+Edge kinds are `calls`, `references`, `imports`, `extends`, `implements`, and `type_use`. An import that no repository file defines becomes an **external package node**, `external:<ecosystem>:<package>` (for example `external:npm:react` or `external:go:github.com/spf13/cobra`), reached by an `imports` edge. Import resolution follows `tsconfig`/`jsconfig` path aliases, `package.json` and `pnpm-workspace.yaml` workspaces, `go.mod` module paths, JavaScript/TypeScript re-export barrels and Python package `__init__` re-exports (up to five levels), Java and Kotlin package directories, Rust module paths, and C/C++ `#include`s, including the `-I`, `-iquote`, and `-isystem` directories of any `compile_commands.json` at the repository root or one directory below it. `pyra doctor` reports a manifest it cannot parse.
+
+Analyses are standard and self-contained — PageRank, deterministic label propagation, Tarjan SCC, and entry-point reachability (whose unreachable set feeds dead-code detection). They use every edge regardless of confidence and never include external nodes, so their output is unchanged by edge resolution. Betweenness centrality and Leiden are intentionally deferred.
 
 | Command | Purpose |
 |---|---|
@@ -594,9 +753,80 @@ Per-file **health scoring** across three signals — **defect risk · maintainab
 
 | Command | Purpose |
 |---|---|
-| `pyra health [store]` | Repo KPIs (NLOC-weighted average + hotspot health, worst performer) and the lowest-scoring files with their three dimension scores and top marker. Flags: `--file <path>` (per-file findings + impacts + refactoring suggestion), `--coverage <report>` (ingest LCOV/Cobertura), `--limit`, `--json`. |
+| `pyra health [store]` | Repo KPIs (NLOC-weighted average + hotspot health, worst performer) and the lowest-scoring files with their three dimension scores and top marker. Flags: `--file <path>` (per-file findings + impacts + refactoring suggestion), `--coverage <report>` (ingest LCOV/Cobertura), `--all` (also show `expected` performance findings), `--include-triaged` (also show findings hidden by triage), `--refactoring-targets` (ranked refactoring plans), `--limit`, `--json`. |
+| `pyra health triage <fingerprint>` | Record a finding's disposition. Flags: `--status` (`false_positive`, `acknowledged`, `resolved`), `--reason` (required), `--store`. |
 
-The roster (~28 markers) spans **structural** (cyclomatic complexity, nesting, `god_class`/`god_file`, LCOM4 cohesion, …), **organizational** (churn, change entropy, co-change scatter, ownership risk, prior defects, …), **duplication** (Rabin–Karp clone detection), **coverage** (when a report is supplied), and pyra-unique **governance** markers — `ungoverned_hotspot` (a churn hotspot with no governing Canon), `stale_governance`, and `contradictory_decision`. Each file starts at 10 and biomarkers deduct under per-category caps.
+The roster (~33 markers) spans:
+
+- **Structural:** cyclomatic complexity, nesting, `god_class`/`god_file`, LCOM4 cohesion, and more.
+- **Organizational:** churn, change entropy, co-change scatter, ownership risk, prior defects, and more.
+- **Duplication:** Rabin–Karp clone detection.
+- **Coverage:** when a report is supplied.
+- **Governance:** Pyra-only markers. `ungoverned_hotspot` is a churn hotspot with no governing Canon; the others are `stale_governance` and `contradictory_decision`.
+- **Performance:** loop-scoped markers.
+
+Each file starts at 10 and biomarkers deduct under per-category caps.
+
+#### Performance findings
+
+Performance markers deduct only from the performance dimension, under a category cap of 2.0. A loop is a loop statement, a comprehension, or a callback such as `forEach`, `map`, or `each`. The markers are:
+
+| Marker | Found in a loop body |
+|---|---|
+| `io_in_loop` | A file-system, network, or subprocess call, such as `os.ReadFile`, `http.Get`, `exec.Command`, `open()`, `requests.get`, `fs.readFileSync`, `fetch`, `Files.readAllLines`, `ProcessBuilder`, `std::fs::read`, `fopen`, or `std::ifstream`. |
+| `query_in_loop` | A database driver or ORM query, such as `database/sql` or gorm; DB-API, SQLAlchemy, or Django `.objects`; JDBC, JPA, or Spring Data; Prisma, TypeORM, Knex, or pg; sqlx or diesel; or SQLite. |
+| `regex_compile_in_loop` | `regexp.MustCompile`, `re.compile`, `new RegExp`, `Pattern.compile`, `Regex(...)`, `Regex::new`, or `std::regex`. |
+| `string_concat_in_loop` | `+=` on a string accumulator in Go, Java, Kotlin, Python, or JavaScript/TypeScript. |
+| `sequential_await_in_loop` | `await` in a statement loop in JavaScript/TypeScript or Python, or `.await` in Rust. |
+
+A loop that calls a repository function reaching one of the first three sinks within three code-graph hops is also reported, with the chain, for example `loop at line 12 calls load → readConfig, which runs os.ReadFile`. Only edges at or above the default confidence floor of 0.50 are followed. Every performance finding carries three labels:
+
+- **actionability:** `actionable` (the sink has a batch, bulk, or hoisted form), `expected`, or `investigate`. A finding is `expected` when it repeats a file-system or subprocess call that has no batch form, or when the loop already iterates chunks or batches.
+- **magnitude:** `grows_with_data` (it iterates a parameter, field, or query result), `bounded` (a literal range or collection), or `unknown`.
+- **remediation:** a suggested fix that always starts with `advisory:`.
+
+`expected` findings do not deduct. The listing hides them and reports `expected_hidden`; `--all` shows them. The sink tables are heuristic and cite the library documentation they came from, in `internal/perf/sinks_constants.go`.
+
+#### Refactoring plans
+
+`pyra health --refactoring-targets` (and `get_health` with `include: ["plans"]`, which returns the same plans) lists ranked, structured plans:
+
+| Plan | Built from | Steps |
+|---|---|---|
+| Extract Class | The LCOM4 components of a `god_class` or `low_cohesion` class | The methods and fields of each component to move |
+| Extract Helper | Clone pairs of at least 5 lines and 60 tokens, and identical free functions in one file | The spans to replace with one helper |
+| Split File | Label-propagation communities over a `god_file`'s top-level symbols | The symbol groups and suggested new files |
+| Break Cycle | A cross-file dependency cycle of at most 12 symbols, over edges at or above the 0.50 confidence floor | The minimum-total-confidence edges to cut. Larger cycles report `cut_search: skipped` |
+| Move Method | A method with more references to another type than to its own | The method and its target type |
+
+Each plan has the following fields:
+
+- `id`: a stable ID.
+- `blast_radius`: callers outside the file and co-change partners.
+- `effort_lines`: the effort estimate, in lines moved.
+- `benefit`: the health deduction of the markers the plan resolves. Plans that resolve no marker (Move Method, Break Cycle, and same-file clones) get a nominal low deduction.
+- `rank`: `benefit × (1 + PageRank of the target) / effort`, with ties broken by ID.
+
+Plans are advisory. The per-file `suggestion` label is unchanged.
+
+`generate_refactoring_code` with `plan_id` returns a unified diff only when the edit is mechanical:
+
+- **Identical free functions in one file.** The duplicates are rewritten to delegate to the first function. This is supported in Go, Python, JavaScript, and TypeScript, for plain named parameters.
+- **Unused-symbol deletion.** Use `plan_id: "proposal:<symbol-id>"` for a function with no incoming reference that is not an entry point.
+
+Every diff is checked with `git apply --check` against the working tree, using a temporary index file. Nothing is applied. Any other plan returns its steps with `patch_available: false` and a reason. Without `plan_id`, the tool still lists deletion proposals for unreferenced symbols, each now verified the same way.
+
+#### Finding triage
+
+Every finding carries a `fingerprint`, a hash of the marker, file, function, and normalized source line, shown in `--json` and `--file` output. Record a disposition with `pyra health triage <fingerprint> --status <status> --reason <text>`:
+
+| Status | Effect |
+|---|---|
+| `false_positive` | Hidden and not scored. `--include-triaged` shows it with its reason. |
+| `acknowledged` | Shown and scored, labelled `triage: acknowledged`. |
+| `resolved` | Hidden and not scored while the file's content is unchanged. It is reported as open again once the content changes. |
+
+State lives in `.pyra/intelligence/triage.json`. It is never written to a Canon root, and `pyra gate` never reads it. An unreadable or corrupt triage file produces a warning, is ignored for that run, and is left in place. The MCP tool `set_finding_status {fingerprint, status, reason}` writes the same state. It is opt-in and registers only when `.okf/config.yaml` names it in `mcp.tools.add`.
 
 ### Repository intelligence
 
@@ -605,12 +835,14 @@ The derived intelligence layer is optional and never changes Canon. Store-scoped
 | Command family | Purpose |
 |---|---|
 | `pyra intel init`, `update`, `augment`, `reindex`, `watch` | Build and incrementally maintain the immutable repository snapshot. |
-| `pyra status`, `pyra doctor` | Report availability, revision, freshness, counts, and actionable configuration or corruption problems. |
+| `pyra status`, `pyra intel status`, `pyra doctor` | Report availability, revision, freshness, counts, and each language present with its coverage tier and file count. `pyra doctor` also reports build manifests (`tsconfig.json`, `package.json` workspaces, `go.mod`, `compile_commands.json`) that import resolution could not parse. |
 | `pyra intel search`, `symbol`, `context`, `why`, `ask`, `saved` | Retrieve evidence, explain relationships, answer bounded questions, and manage saved items. |
 | `pyra intel knowledge generate`, `expand`, `corrections`, `export`, `style`, `styles` | Build, refine, render, and export deterministic or provider-assisted knowledge pages. |
 | `pyra intel coverage import`, `pyra intel coverage report`, `pyra intel impacted-tests` | Persist normalized coverage and report measured and graph-inferred impacted tests separately. |
 | `pyra intel security scan`, `pyra intel security history` | Run bounded, symlink-safe scans with redacted findings over the working tree or git history. |
 | `pyra workspace create`, `pyra workspace add`, `pyra workspace remove`, `pyra workspace update`, `pyra workspace query` | Manage explicit repository membership and bounded federated queries. |
+| `pyra workspace scan`, `pyra workspace status`, `pyra workspace rules`, `pyra workspace diagnostics` | Extract cross-repository HTTP contract and package edges, evaluate dependency rules and cycles over them, and list unavailable members and unmatched consumers. |
+| `pyra workspace check`, `pyra workspace breaking` | CI checks: exit 1 on a forbidden edge or cross-repository cycle (`--json`, `--sarif`, `--rebuild`, `--strict`), or on a breaking OpenAPI change between revisions with its linked consumers (`--repo`, `--base`, `--head`, `--spec`). |
 | `pyra auth login`, `pyra auth logout`, `pyra auth whoami`; `pyra telemetry`; `pyra whats-new` | Manage remote identity, explicit telemetry consent, and packaged offline release notes. |
 | `pyra intel costs` | Read the private provider usage ledger, which stores counts and estimated cost but no prompts or source. |
 | `pyra intel delete`, `uninstall` | Preview removal of derived state or managed integration files; require `--apply` to execute. |
@@ -619,18 +851,54 @@ The derived intelligence layer is optional and never changes Canon. Store-scoped
 
 | Command | Purpose |
 |---|---|
-| `pyra hooks install` | Install hooks that run the gate automatically. git is always installed (`pre-commit` runs the blocking gate, `post-merge` runs the integrity guard), and agent targets are auto-detected. Target flags: `--git`, `--claude`, `--codex`, `--kiro-ide`, `--kiro-cli`, `--kiro`, `--all`, plus `--kiro-agent`, `--store`. |
-| `pyra hooks uninstall` | Remove only Pyra-managed hook content, leaving other hooks intact. |
-| `pyra hooks status` | Show which Pyra hooks are installed per target. |
+| `pyra hooks install` | Install hooks that run the gate automatically. git is always installed (`pre-commit` runs the blocking gate, `post-merge` runs the integrity guard), and agent targets are auto-detected. Target flags: `--git`, `--claude`, `--codex`, `--kiro-ide`, `--kiro-cli`, `--kiro`, `--all`, plus `--kiro-agent`, `--store`. `--context` installs only the opt-in [context hooks](#agent-context-hooks) instead of the gate hooks. |
+| `pyra hooks uninstall` | Remove only Pyra-managed hook content (gate and context), leaving other hooks intact. |
+| `pyra hooks status` | Show, per target, whether the gate hook and (for Claude Code, Codex, and Kiro CLI) the context hooks are installed. |
 
 Surfaces written: git (`.git/hooks/`), Claude Code (`.claude/settings.json` PostToolUse), Codex (`.codex/hooks.json` PostToolUse), Kiro IDE (`.kiro/hooks/pyra-gate.json`), and Kiro CLI (`.kiro/agents/<agent>.json` under `hooks.postToolUse`). Every install is marker-delimited and idempotent.
+
+#### Agent context hooks
+
+Context hooks tell the agent which Accepted Canon governs its work, at the moment it matters, without the agent having to ask. They are opt-in:
+
+```bash
+pyra hooks install --context                         # detected Claude Code, Codex, and Kiro CLI
+pyra hooks install --context --kiro-cli --kiro-agent dev   # one named Kiro CLI agent
+pyra init --agent claude --agent codex --context-hooks
+```
+
+| Host | Gate hook (default) | Context hooks (`--context`) |
+|---|---|---|
+| Claude Code (`.claude/settings.json`) | `PostToolUse` on `Write\|Edit\|MultiEdit` → `pyra gate` | `SessionStart` → briefing; `PreToolUse` on `Write\|Edit\|MultiEdit\|NotebookEdit` → notice |
+| Codex (`.codex/hooks.json`) | `PostToolUse` on `Edit\|Write` → `pyra gate .` | `SessionStart` → briefing; `PreToolUse` on `Edit\|Write` → notice |
+| Kiro CLI (`.kiro/agents/<agent>.json`) | `postToolUse` on `fs_write` → `pyra gate` | `agentSpawn` → briefing. No pre-edit notice: Kiro CLI adds hook output to the agent's context only for `agentSpawn` and `userPromptSubmit`. |
+| Kiro IDE, git | `PostFileSave`, `pre-commit`, `post-merge` | None |
+
+At session start (or when a Kiro CLI agent spawns), the briefing reports the index freshness against HEAD, the number of Accepted Canon artifacts, and the Accepted Canon that governs each file changed in the working tree:
+
+```text
+Pyra index: stale (indexed fe9a764, HEAD add8d11)
+Accepted Canon: 30
+Governing Canon for changed files:
+- OKF-1C77D0ZA6CYR Design Document — Code Intelligence (internal/mcp/canon.go)
+```
+
+The briefing is trimmed by whole entries to `hooks.briefing_max_chars` (default 1500). Before a file is written (Claude Code and Codex), the notice cites the Accepted Canon that governs it, using the same resolution as the change-aware gate:
+
+```text
+Canon governing internal/mcp/canon.go: OKF-1C77D0ZA6CYR Design Document — Code Intelligence
+```
+
+An artifact is cited once per session. The hook records what it cited in `.pyra/intelligence/hooks/<session>.json`, which is the only file it writes, and prunes state older than 7 days. A file that no Accepted Canon governs produces no output.
+
+Context hooks never block, deny, or rewrite a tool call. Claude Code and Codex receive the text as `hookSpecificOutput.additionalContext`, and Kiro CLI receives the briefing as plain standard output. Each hook always exits 0. If it fails, times out after 2 seconds, or receives a payload it cannot parse, it prints nothing. Set `PYRA_HOOK_DEBUG=1` to see the reason on standard error. `pyra hooks uninstall` removes both the gate and the context entries.
 
 ### Operating the store
 
 | Command | Purpose |
 |---|---|
 | `pyra rebuild [store]` | Regenerate derived indexes (full-text search + relationship graph) from the Markdown source of truth. |
-| `pyra serve <store>` | Serve authority and repository intelligence. Stdio MCP is the default (`--mcp`). HTTP uses `--http`, `--listen`, and required `--auth-token-env`; non-loopback HTTP additionally requires `--tls-cert` and `--tls-key`. |
+| `pyra serve <store>` | Serve authority and repository intelligence. Stdio MCP is the default (`--mcp`); `--tools` selects the intelligence [tool profile](#tool-profiles) and `--max-result-chars` sets the [response budget](#change-risk-blast-radius-and-graph-queries). HTTP uses `--http`, `--listen`, and required `--auth-token-env`; non-loopback HTTP additionally requires `--tls-cert` and `--tls-key`. |
 | `pyra export [store]` | Export Reference knowledge for scale-out (documents/graph). |
 | `pyra demo` | Run an offline demo with a bundled example. |
 
@@ -650,7 +918,7 @@ For teams that also want a large docs corpus searchable as agent memory. These p
 
 ## MCP tools
 
-`pyra serve <store> --mcp` exposes the store to any MCP client. Tools are grouped by job.
+`pyra serve <store> --mcp` exposes the store to any MCP client. Tools are grouped by job. The repository-intelligence tools registered depend on the [tool profile](#tool-profiles) (`default` unless configured); the other groups are always registered.
 
 ### Authority (Canon)
 
@@ -700,7 +968,7 @@ These read-only tools share the same evidence, provenance, freshness, authority,
 | `get_blast_radius` | Bounded reverse-dependency traversal from a target. |
 | `get_dependency_path` | An evidence-backed path between dependency nodes. |
 | `get_execution_flows` | Ranked, bounded execution-flow candidates. |
-| `generate_refactoring_code` | A review-only unified diff proposal; it never edits source. |
+| `generate_refactoring_code` | Review-only unified diffs, each verified with `git apply --check`: deletions of unreferenced symbols, or with `plan_id` the patch for a mechanical [refactoring plan](#refactoring-plans). It never edits source. |
 | `get_conformance` | Repository conformance findings with evidence and trust labels. |
 
 ### Git intelligence
@@ -723,7 +991,8 @@ These read-only tools share the same evidence, provenance, freshness, authority,
 
 | Tool | Returns |
 |---|---|
-| `get_health` | Repo health KPIs and the lowest-scoring files (defect / maintainability / performance) with top marker and refactoring suggestion. |
+| `get_health` | Repo health KPIs and the lowest-scoring files (defect / maintainability / performance) with top marker and refactoring suggestion. `include` adds `plans` (the ranked [refactoring plans](#refactoring-plans)), `expected`, or `triaged` findings. |
+| `set_finding_status` | Opt-in (`mcp.tools.add`): record a finding as `false_positive`, `acknowledged`, or `resolved` ([triage](#finding-triage)). |
 
 ### Recall (Reference)
 
@@ -750,6 +1019,8 @@ These read-only tools share the same evidence, provenance, freshness, authority,
 | `code_roots` | Directories code-intelligence operations search by default when no path is given. Default: `["."]`. |
 | `ticketing.provider` | Format-lints `## Related Tickets` links. One of `github`, `jira`, `linear`, `azure-devops`, `servicenow`, `none`. |
 | `enforcement` | Reclassify gate findings by rule code into `blocking` / `advisory` / `disabled`. Empty means each rule keeps its default severity. |
+| `hooks.briefing_max_chars` | Character limit of the context-hook session briefing. Default: 1500. |
+| `mcp.tools` | The MCP intelligence [tool profile](#tool-profiles): `profile` (`default`, `lean`, `all`), then `add` and `remove` lists. |
 
 `config.yaml` is the only thing that separates the tiers, and the rendered output round-trips through load, so you can edit it by hand or regenerate it with `pyra init --force`.
 

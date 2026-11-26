@@ -1,0 +1,14 @@
+{
+  "entry_points": [
+    "go:app/app.go#Use@3",
+    "go:store/store.go#Put@3"
+  ],
+  "reachable": [
+    "go:app/app.go#Use@3",
+    "go:store/store.go#Put@3"
+  ],
+  "unreachable": [
+    "go:util/util.go#helper@3"
+  ]
+}
+

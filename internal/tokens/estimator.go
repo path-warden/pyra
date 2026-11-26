@@ -2,7 +2,11 @@
 package tokens
 
 import (
+	"crypto/sha1"
 	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 
@@ -14,10 +18,15 @@ type Estimator struct {
 	enc  *tiktoken.Tiktoken
 	once sync.Once
 	err  error
+	// offline forbids downloading the BPE file (see NewOfflineEstimator).
+	offline bool
 }
 
 // encodingName is the tiktoken encoding used (cl100k_base for GPT-4/Claude).
 const encodingName = "cl100k_base"
+
+// encodingURL is where tiktoken fetches the cl100k_base ranks on first use.
+const encodingURL = "https://openaipublic.blob.core.windows.net/encodings/cl100k_base.tiktoken"
 
 // fallbackRatio is chars per token when tiktoken unavailable.
 const fallbackRatio = 4
@@ -27,9 +36,39 @@ func NewEstimator() *Estimator {
 	return &Estimator{}
 }
 
+// NewOfflineEstimator creates the same estimator, but one that never performs
+// network access: it uses the cl100k_base encoding only when tiktoken's local
+// cache already holds it, and otherwise the chars-per-token fallback. MCP
+// response budgeting uses it (OKF-6XT62SP2VB99 REQ-405, REQ-705).
+func NewOfflineEstimator() *Estimator {
+	return &Estimator{offline: true}
+}
+
+// FallbackRatio is the characters-per-token ratio used without tiktoken; it
+// converts character budgets to token budgets.
+const FallbackRatio = fallbackRatio
+
+// bpeCached reports whether tiktoken's cache already holds the encoding file,
+// mirroring tiktoken-go's cache location (TIKTOKEN_CACHE_DIR,
+// DATA_GYM_CACHE_DIR, or <tmp>/data-gym-cache, keyed by SHA-1 of the URL).
+func bpeCached() bool {
+	dir := strings.TrimSpace(os.Getenv("TIKTOKEN_CACHE_DIR"))
+	if dir == "" {
+		dir = strings.TrimSpace(os.Getenv("DATA_GYM_CACHE_DIR"))
+	}
+	if dir == "" {
+		dir = filepath.Join(os.TempDir(), "data-gym-cache")
+	}
+	fi, err := os.Stat(filepath.Join(dir, fmt.Sprintf("%x", sha1.Sum([]byte(encodingURL))))) //nolint:gosec // cache key, not a security use; mirrors tiktoken-go
+	return err == nil && fi.Mode().IsRegular()
+}
+
 // init lazily initializes the tiktoken encoder.
 func (e *Estimator) init() {
 	e.once.Do(func() {
+		if e.offline && !bpeCached() {
+			return // fallback ratio; never download
+		}
 		e.enc, e.err = tiktoken.GetEncoding(encodingName)
 	})
 }

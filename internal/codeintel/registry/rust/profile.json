@@ -22,5 +22,30 @@
     "type_identifier",
     "field_identifier",
     "shorthand_field_identifier"
+  ],
+  "import_strategies": [
+    "rust_module"
+  ],
+  "receivers": [
+    [
+      "field_expression",
+      "value"
+    ],
+    [
+      "scoped_identifier",
+      "path"
+    ]
+  ],
+  "self_names": [
+    "self"
+  ],
+  "method_receivers": true,
+  "loops": [
+    "for_expression",
+    "while_expression",
+    "loop_expression"
+  ],
+  "loop_callbacks": [
+    "for_each"
   ]
 }

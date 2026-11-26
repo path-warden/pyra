@@ -45,21 +45,30 @@ func (s *Server) handleGetArtifact(_ context.Context, request mcp.CallToolReques
 		return mcp.NewToolResultText(`{"error":"no canon store loaded"}`), nil
 	}
 	item := s.store.ByID(id)
-	if item == nil || item.Tier != store.TierCanon {
-		return mcp.NewToolResultText(`{"error":"canon artifact not found: ` + jsonEscape(id) + `"}`), nil
+	if item != nil && item.Tier == store.TierCanon {
+		return s.jsonResult(map[string]any{
+			"id":            item.ID,
+			"title":         item.Title,
+			"type":          item.Type,
+			"status":        item.Status,
+			"path":          item.Path,
+			"body":          item.Body,
+			"relationships": item.Edges,
+			"citation":      map[string]string{"id": item.ID, "path": item.Path, "type": item.Type, "status": item.Status},
+			"authoritative": true,
+			"derived":       false,
+		})
 	}
-	return s.jsonResult(map[string]any{
-		"id":            item.ID,
-		"title":         item.Title,
-		"type":          item.Type,
-		"status":        item.Status,
-		"path":          item.Path,
-		"body":          item.Body,
-		"relationships": item.Edges,
-		"citation":      map[string]string{"id": item.ID, "path": item.Path, "type": item.Type, "status": item.Status},
-		"authoritative": true,
-		"derived":       false,
-	})
+	// Attempt cross-module resolution via ancestor store walk.
+	if path, ok := store.ResolveAncestor(s.store.Root, id); ok {
+		return s.jsonResult(map[string]any{
+			"id":           id,
+			"path":         path,
+			"cross_module": true,
+			"note":         "Artifact resolved from an ancestor store. Use `pyra gate --recursive` to validate cross-module relationships.",
+		})
+	}
+	return mcp.NewToolResultText(`{"error":"canon artifact not found: ` + jsonEscape(id) + `"}`), nil
 }
 
 func (s *Server) handleFindDecisions(_ context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
@@ -143,8 +152,8 @@ func (s *Server) handleGetSummary(_ context.Context, _ mcp.CallToolRequest) (*mc
 // contextUnified runs the authority-aware discover->ground->assemble loop over
 // both tiers. Reference items are marked non-authoritative/derived to signal the
 // trust boundary.
-func (s *Server) contextUnified(query string, tokenBudget int, compression string) (*mcp.CallToolResult, error) {
-	opts := retrieval.Options{TokenBudget: tokenBudget}
+func (s *Server) contextUnified(query string, tokenBudget int, compression string, scope string) (*mcp.CallToolResult, error) {
+	opts := retrieval.Options{TokenBudget: tokenBudget, Scope: scope}
 	if compression != "" {
 		opts.Compression = compress.ParseLevel(compression)
 	}

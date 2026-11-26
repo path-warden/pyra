@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/fatih/color"
@@ -49,6 +50,7 @@ func init() {
 	gateCmd.Flags().String("changed", "", "Change-aware: evaluate this comma-separated file list (bypasses git)")
 	gateCmd.Flags().String("since", "", "Change-aware: evaluate files changed since this git ref")
 	gateCmd.Flags().Bool("risk", false, "Also score the change for defect risk (implies change-aware; staged by default)")
+	gateCmd.Flags().Bool("recursive", false, "Also gate nested sub-module stores (directories with their own .okf/config.yaml)")
 }
 
 // changeSource builds a changegate.Source from the flags, and reports whether
@@ -87,6 +89,7 @@ func runGate(cmd *cobra.Command, args []string) error {
 	}
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	sarifOut, _ := cmd.Flags().GetBool("sarif")
+	recursive, _ := cmd.Flags().GetBool("recursive")
 
 	cfg, err := config.Load(storeRoot)
 	if err != nil {
@@ -101,6 +104,20 @@ func runGate(cmd *cobra.Command, args []string) error {
 	res, changedCount, err := computeGate(storeRoot, cfg, src, on, risk)
 	if err != nil {
 		return err
+	}
+
+	if recursive {
+		for _, sub := range discoverSubStores(storeRoot) {
+			subCfg, err := config.Load(sub)
+			if err != nil {
+				return fmt.Errorf("sub-store %s: %w", sub, err)
+			}
+			subRes, _, err := computeGate(sub, subCfg, src, on, risk)
+			if err != nil {
+				return fmt.Errorf("sub-store %s: %w", sub, err)
+			}
+			res = res.Merge(subRes)
+		}
 	}
 
 	switch {
@@ -204,4 +221,31 @@ func printGateText(res gate.Result, changedCount int) {
 	} else {
 		color.Red("\nGate failed.")
 	}
+}
+
+// discoverSubStores walks storeRoot for nested directories containing
+// .okf/config.yaml (sub-module stores). The root itself is excluded.
+func discoverSubStores(root string) []string {
+	var subs []string
+	_ = filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			return nil // skip unreadable
+		}
+		if !d.IsDir() {
+			return nil
+		}
+		// Skip hidden directories (e.g. .git, .kiro) to avoid false matches.
+		if d.Name() != "." && strings.HasPrefix(d.Name(), ".") {
+			return filepath.SkipDir
+		}
+		if path == root {
+			return nil
+		}
+		if _, err := os.Stat(config.Path(path)); err == nil {
+			subs = append(subs, path)
+			return filepath.SkipDir // don't descend further into this sub-store
+		}
+		return nil
+	})
+	return subs
 }

@@ -23,6 +23,22 @@ const (
 // install/uninstall can find and replace exactly pyra's content.
 const ManagedMarker = "pyra-managed"
 
+// ContextMarker marks the opt-in context hook entries (session briefing and
+// pre-edit Canon notice). It contains ManagedMarker, so every uninstall path
+// that matches ManagedMarker removes context entries too (OKF-6XT62SP2VB99
+// REQ-308), while context install touches only entries carrying this marker
+// (REQ-307).
+const ContextMarker = ManagedMarker + ":context"
+
+// ContextInstaller is implemented by the agent hosts that support context
+// hooks: Claude Code, Codex, and Kiro CLI.
+type ContextInstaller interface {
+	// InstallContext adds or refreshes only the context-marked entries.
+	InstallContext(ctx Context) (Result, error)
+	// ContextStatus reports whether the context entries are installed.
+	ContextStatus(ctx Context) (Result, error)
+}
+
 // Delimiters bracket the pyra-managed block in line-oriented hook files (git).
 const (
 	BlockBegin = "# >>> pyra (managed) >>>"
@@ -69,6 +85,7 @@ type Context struct {
 	StoreRoot string
 	Config    config.Config
 	KiroAgent string // explicit Kiro CLI agent selection (kiro-cli only)
+	Crew      bool   // install hooks into all Kiro agent configs
 }
 
 // Result reports an installer's outcome for one target.

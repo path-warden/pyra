@@ -30,6 +30,7 @@ type Options struct {
 	TokenBudget int
 	Limit       int
 	Compression compress.Level
+	Scope       string // optional: bias ranking toward Canon governing this path/dir
 }
 
 func (o Options) withDefaults() Options {
@@ -81,6 +82,7 @@ func Assemble(s *store.Store, query string, opts Options) Result {
 	hits := s.Discover(query, opts.Limit)
 	hits = ground(s, hits)
 	rank(hits)
+	scopeBoost(hits, opts.Scope)
 
 	res := Result{Query: query}
 	remaining := opts.TokenBudget
@@ -190,4 +192,40 @@ func extractReqLines(body string) []string {
 		}
 	}
 	return out
+}
+
+// scopeBoost multiplies the score of Canon hits whose body references the scope
+// path, then re-ranks. This biases retrieval toward Canon governing the scoped
+// area without filtering anything out.
+func scopeBoost(hits []store.Hit, scope string) {
+	if scope == "" {
+		return
+	}
+	for i := range hits {
+		if hits[i].Item.Tier == store.TierCanon && bodyReferencesScope(hits[i].Item, scope) {
+			hits[i].Score *= 2.0
+		}
+	}
+	rank(hits)
+}
+
+// bodyReferencesScope checks whether a Canon artifact's body contains a literal
+// reference matching scope. Uses prefix match for directories and substring
+// match for files — the same approach as changegate governance matching.
+func bodyReferencesScope(item *store.Item, scope string) bool {
+	scope = strings.TrimSuffix(scope, "/")
+	if scope == "" {
+		return false
+	}
+	body := strings.ToLower(item.Body)
+	target := strings.ToLower(scope)
+	// Exact substring match (file or directory name appears in body).
+	if strings.Contains(body, target) {
+		return true
+	}
+	// Also check the last path segment for shorter references.
+	if idx := strings.LastIndex(target, "/"); idx >= 0 {
+		return strings.Contains(body, target[idx+1:])
+	}
+	return false
 }

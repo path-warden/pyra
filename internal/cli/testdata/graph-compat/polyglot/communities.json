@@ -1,0 +1,131 @@
+{
+  "communities": [
+    {
+      "id": 0,
+      "members": [
+        "go:app/app.go#Run@8",
+        "go:app/app.go#local@17",
+        "go:app/other.go#unusedHelper@3",
+        "go:cache/cache.go#Get@5",
+        "go:cache/cache.go#Helper@7",
+        "go:store/store.go#Get@7",
+        "go:store/store.go#New@5",
+        "go:store/store.go#Put@9"
+      ]
+    },
+    {
+      "id": 1,
+      "members": [
+        "go:cache/cache.go#Cache@3"
+      ]
+    },
+    {
+      "id": 2,
+      "members": [
+        "go:store/store.go#Store@3"
+      ]
+    },
+    {
+      "id": 3,
+      "members": [
+        "java:src/main/java/com/acme/app/App.java#App@5"
+      ]
+    },
+    {
+      "id": 4,
+      "members": [
+        "java:src/main/java/com/acme/app/App.java#main@6",
+        "java:src/main/java/com/acme/core/Repo.java#Repo@3",
+        "java:src/main/java/com/acme/core/Repo.java#save@4",
+        "java:src/main/java/com/acme/other/Cache.java#save@4",
+        "python:main.py#run@4",
+        "python:pkg/admin.py#save@2",
+        "python:pkg/admin.py#validate@5",
+        "python:pkg/models.py#User@1",
+        "python:pkg/models.py#save@2",
+        "python:pkg/models.py#validate@5"
+      ]
+    },
+    {
+      "id": 5,
+      "members": [
+        "java:src/main/java/com/acme/other/Cache.java#Cache@3"
+      ]
+    },
+    {
+      "id": 6,
+      "members": [
+        "javascript:packages/util/src/index.js#fmt@1",
+        "javascript:web/app.js#render@4",
+        "javascript:web/legacy.js#fmt@1"
+      ]
+    },
+    {
+      "id": 7,
+      "members": [
+        "python:main.py#_orphan@9"
+      ]
+    },
+    {
+      "id": 8,
+      "members": [
+        "python:pkg/admin.py#Admin@1"
+      ]
+    },
+    {
+      "id": 9,
+      "members": [
+        "rust:src/lib.rs#start@3",
+        "rust:src/util.rs#handle@10"
+      ]
+    },
+    {
+      "id": 10,
+      "members": [
+        "rust:src/lib.rs#util@1"
+      ]
+    },
+    {
+      "id": 11,
+      "members": [
+        "rust:src/other.rs#helper@1"
+      ]
+    },
+    {
+      "id": 12,
+      "members": [
+        "rust:src/util.rs#Server@3"
+      ]
+    },
+    {
+      "id": 13,
+      "members": [
+        "rust:src/util.rs#helper@1"
+      ]
+    },
+    {
+      "id": 14,
+      "members": [
+        "rust:src/util.rs#new@6"
+      ]
+    },
+    {
+      "id": 15,
+      "members": [
+        "tsx:src/view.tsx#View@3",
+        "typescript:lib/math.ts#add@1",
+        "typescript:lib/math.ts#sum@6",
+        "typescript:other/math2.ts#add@1",
+        "typescript:src/main.ts#main@4"
+      ]
+    },
+    {
+      "id": 16,
+      "members": [
+        "typescript:lib/math.ts#Calc@5"
+      ]
+    }
+  ],
+  "total": 40
+}
+

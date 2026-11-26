@@ -48,9 +48,19 @@ type ApplyResult struct {
 	Pending   []string
 }
 
+// BuildOptions configures the agent setup plan.
+type BuildOptions struct {
+	StoreRoot string
+	Selected  []ID
+	Crew      bool
+}
+
 // BuildPlan parses and renders every selected integration before any writes.
-func BuildPlan(storeRoot string, selected []ID) (Plan, error) {
-	absRoot, err := filepath.Abs(storeRoot)
+func BuildPlan(opts BuildOptions) (Plan, error) {
+	if opts.Crew && !hasID(opts.Selected, Kiro) {
+		return Plan{}, fmt.Errorf("--crew requires --agent kiro")
+	}
+	absRoot, err := filepath.Abs(opts.StoreRoot)
 	if err != nil {
 		return Plan{}, err
 	}
@@ -58,14 +68,15 @@ func BuildPlan(storeRoot string, selected []ID) (Plan, error) {
 	if real, evalErr := filepath.EvalSymlinks(absRoot); evalErr == nil {
 		absRoot = real
 	}
-	ids, err := normalizeIDs(selected)
+	ids, err := normalizeIDs(opts.Selected)
 	if err != nil {
 		return Plan{}, err
 	}
 	plan := Plan{Root: absRoot, Agents: ids}
 
+	renderOpts := RenderOptions{Selected: ids, Crew: opts.Crew}
 	if err := addRendered(&plan, filepath.Join(absRoot, "AGENTS.md"), func(existing []byte) ([]byte, error) {
-		next, rerr := renderAgents(string(existing))
+		next, rerr := renderAgents(string(existing), renderOpts)
 		return []byte(next), rerr
 	}); err != nil {
 		return Plan{}, err

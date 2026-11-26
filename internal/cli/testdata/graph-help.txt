@@ -1,0 +1,30 @@
+Build a two-tier (file + symbol) dependency graph from code intelligence
+over the configured code roots, then query it. Subviews (choose one; --centrality
+is the default):
+
+  --centrality     rank symbols by PageRank (the hubs)
+  --communities    logical modules via label propagation
+  --cycles         dependency cycles (strongly-connected components)
+  --reachability   symbols reachable from entry points vs. the unreachable rest
+  --edges          labelled edges: kind, resolution origin, and confidence
+
+Every reference edge links a name to every definition of that name, and is
+labelled with how it was resolved. Origins, strongest first, with their fixed
+confidence: local_scope 0.95, import_resolved 0.90, receiver_typed 0.85,
+same_file 0.75, same_package 0.65, name_unique 0.55, name_ambiguous 0.30. Edge
+kinds are calls, references, imports, extends, implements, and type_use.
+Imports no repository file defines become external package nodes
+("external:<ecosystem>:<package>"), which the analyses above never include.
+
+The analyses above use every edge, whatever its confidence, so their output is
+unchanged by resolution. Traversals (the get_blast_radius,
+get_dependency_path, and get_execution_flows MCP tools) apply a confidence
+floor, 0.50 by default, which excludes name_ambiguous edges.
+
+With --json, --edges prints an "edges" array of {from, to, kind, origin,
+confidence}, the external nodes, and per-kind resolution counts;
+--min-confidence filters it. The other subviews' JSON is unchanged.
+
+Read-only, offline, no LLM; deterministic (identical repo state → identical
+output). Algorithms are standard and self-contained (PageRank, label propagation,
+Tarjan SCC); betweenness centrality and Leiden are intentionally not used.

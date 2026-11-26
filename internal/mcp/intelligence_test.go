@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chasedputnam/pyra/internal/intelengine"
 	"github.com/chasedputnam/pyra/internal/intelligence"
 	mcpapi "github.com/mark3labs/mcp-go/mcp"
 	mcpserver "github.com/mark3labs/mcp-go/server"
@@ -43,7 +44,7 @@ func TestIntelligenceTools_AnnexBRoster(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, entry := range manifest.MCP {
-		if got := s.mcpServer.GetTool(entry.RepowiseName); got == nil {
+		if got := s.mcpServer.GetTool(entry.RepowiseName); entry.Routed() && got == nil {
 			t.Errorf("Annex B tool %q is not registered", entry.RepowiseName)
 		}
 	}
@@ -58,10 +59,11 @@ func TestIntelligenceToolsExecuteAllAnnexBAdapters(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	repository.WithAnalyzer(intelengine.New(root))
 	if _, err = repository.Refresh(context.Background(), intelligence.RefreshRequest{Full: true, Revision: "fixture"}); err != nil {
 		t.Fatal(err)
 	}
-	s, err := NewServer(ServerOptions{BundleDir: root, Repository: repository, MaxResultChars: 12000})
+	s, err := NewServer(ServerOptions{BundleDir: root, Repository: repository, MaxResultChars: 12000, ToolProfile: "all"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,8 +76,12 @@ func TestIntelligenceToolsExecuteAllAnnexBAdapters(t *testing.T) {
 			text = "Entry Used"
 		case "generate_refactoring_code":
 			text = "Unused"
-		case "get_risk", "get_change_risk":
+		case "get_risk":
+			text = "fixture.go"
+		case "get_change_risk":
 			text = ""
+		case "get_blast_radius":
+			text = "Used"
 		}
 		result, callErr := s.handleNamedIntelligenceQuery(context.Background(), mode, text)
 		if callErr != nil {
@@ -112,7 +118,7 @@ func TestIntelligenceToolsExecuteAllAnnexBAdapters(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, entry := range manifest.MCP {
-		if !s.HasTool(entry.RepowiseName) {
+		if entry.Routed() && !IsOptIn(entry.RepowiseName) && !s.HasTool(entry.RepowiseName) {
 			t.Errorf("fixture %s did not register adapter %s", entry.FixtureID, entry.RepowiseName)
 		}
 	}

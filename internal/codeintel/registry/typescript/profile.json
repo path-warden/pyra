@@ -1,6 +1,54 @@
 {
-  "function_kinds": ["function_declaration", "function_signature", "method_definition"],
-  "containers": [["class_declaration", "name"], ["interface_declaration", "name"]],
-  "identifier_kinds": ["identifier", "property_identifier", "type_identifier"],
-  "import_resolution": "relative_path"
+  "function_kinds": [
+    "function_declaration",
+    "function_signature",
+    "method_definition"
+  ],
+  "containers": [
+    [
+      "class_declaration",
+      "name"
+    ],
+    [
+      "interface_declaration",
+      "name"
+    ]
+  ],
+  "identifier_kinds": [
+    "identifier",
+    "property_identifier",
+    "type_identifier"
+  ],
+  "import_resolution": "relative_path",
+  "import_strategies": [
+    "relative_path",
+    "tsconfig_paths",
+    "package_workspaces",
+    "js_barrel"
+  ],
+  "receivers": [
+    [
+      "member_expression",
+      "object"
+    ]
+  ],
+  "self_names": [
+    "this"
+  ],
+  "method_receivers": true,
+  "loops": [
+    "for_statement",
+    "for_in_statement",
+    "while_statement",
+    "do_statement"
+  ],
+  "loop_callbacks": [
+    "forEach",
+    "map",
+    "flatMap",
+    "filter",
+    "reduce",
+    "some",
+    "every"
+  ]
 }

@@ -1,0 +1,60 @@
+pyra graph — 40 symbols
+17 communities:
+  community 0 (8 symbols)
+    go:app/app.go#Run@8
+    go:app/app.go#local@17
+    go:app/other.go#unusedHelper@3
+    go:cache/cache.go#Get@5
+    go:cache/cache.go#Helper@7
+    go:store/store.go#Get@7
+    go:store/store.go#New@5
+    go:store/store.go#Put@9
+  community 1 (1 symbols)
+    go:cache/cache.go#Cache@3
+  community 2 (1 symbols)
+    go:store/store.go#Store@3
+  community 3 (1 symbols)
+    java:src/main/java/com/acme/app/App.java#App@5
+  community 4 (10 symbols)
+    java:src/main/java/com/acme/app/App.java#main@6
+    java:src/main/java/com/acme/core/Repo.java#Repo@3
+    java:src/main/java/com/acme/core/Repo.java#save@4
+    java:src/main/java/com/acme/other/Cache.java#save@4
+    python:main.py#run@4
+    python:pkg/admin.py#save@2
+    python:pkg/admin.py#validate@5
+    python:pkg/models.py#User@1
+    python:pkg/models.py#save@2
+    python:pkg/models.py#validate@5
+  community 5 (1 symbols)
+    java:src/main/java/com/acme/other/Cache.java#Cache@3
+  community 6 (3 symbols)
+    javascript:packages/util/src/index.js#fmt@1
+    javascript:web/app.js#render@4
+    javascript:web/legacy.js#fmt@1
+  community 7 (1 symbols)
+    python:main.py#_orphan@9
+  community 8 (1 symbols)
+    python:pkg/admin.py#Admin@1
+  community 9 (2 symbols)
+    rust:src/lib.rs#start@3
+    rust:src/util.rs#handle@10
+  community 10 (1 symbols)
+    rust:src/lib.rs#util@1
+  community 11 (1 symbols)
+    rust:src/other.rs#helper@1
+  community 12 (1 symbols)
+    rust:src/util.rs#Server@3
+  community 13 (1 symbols)
+    rust:src/util.rs#helper@1
+  community 14 (1 symbols)
+    rust:src/util.rs#new@6
+  community 15 (5 symbols)
+    tsx:src/view.tsx#View@3
+    typescript:lib/math.ts#add@1
+    typescript:lib/math.ts#sum@6
+    typescript:other/math2.ts#add@1
+    typescript:src/main.ts#main@4
+  community 16 (1 symbols)
+    typescript:lib/math.ts#Calc@5
+

@@ -20,7 +20,7 @@ func TestDefinitionsIncludeAllAdapters(t *testing.T) {
 	}
 }
 func TestBuildPlanNewAdaptersPreservesCRLFAndUnrelated(t *testing.T) {
-	root := t.TempDir()
+	root := canonicalTempDir(t)
 	p := filepath.Join(root, ".vscode", "mcp.json")
 	if err := os.MkdirAll(filepath.Dir(p), 0755); err != nil {
 		t.Fatal(err)
@@ -29,7 +29,7 @@ func TestBuildPlanNewAdaptersPreservesCRLFAndUnrelated(t *testing.T) {
 	if err := os.WriteFile(p, existing, 0644); err != nil {
 		t.Fatal(err)
 	}
-	plan, err := BuildPlan(root, []ID{VSCode})
+	plan, err := BuildPlan(BuildOptions{StoreRoot: root, Selected: []ID{VSCode}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +42,7 @@ func TestBuildPlanNewAdaptersPreservesCRLFAndUnrelated(t *testing.T) {
 	if !strings.Contains(string(got), "unrelated") || !strings.Contains(string(got), "\r\n") {
 		t.Fatalf("content not preserved: %q", got)
 	}
-	again, err := BuildPlan(root, []ID{VSCode})
+	again, err := BuildPlan(BuildOptions{StoreRoot: root, Selected: []ID{VSCode}})
 	if err != nil {
 		t.Fatal(err)
 	}

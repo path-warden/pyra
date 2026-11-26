@@ -14,6 +14,15 @@ type Finding struct {
 	Details   string   `json:"details,omitempty"`
 	Deduction *float64 `json:"-"`
 	Impact    float64  `json:"impact"` // per-finding defect deduction after capping (filled by ScoreFile)
+	// Performance findings (OKF-GZQ0FA2VP32F Requirement 1).
+	Chain         []string `json:"chain,omitempty"`         // symbol IDs from the loop's call to the sink
+	Actionability string   `json:"actionability,omitempty"` // actionable | expected | investigate
+	Magnitude     string   `json:"magnitude,omitempty"`     // grows_with_data | bounded | unknown
+	Remediation   string   `json:"remediation,omitempty"`   // always "advisory: …"
+	// Triage (OKF-GZQ0FA2VP32F Requirement 4), set when a triage store is used.
+	Fingerprint  string `json:"fingerprint,omitempty"`
+	Triage       string `json:"triage,omitempty"`
+	TriageReason string `json:"triage_reason,omitempty"`
 }
 
 // Scores holds the three per-file dimension scores, each in [1.0, 10.0].

@@ -25,7 +25,7 @@ func BenchmarkRepositoryQueryTenThousandFiles(b *testing.B) {
 	}
 	b.ResetTimer()
 	for range b.N {
-		result, err := repository.Query(context.Background(), QueryRequest{Operation: OperationQuery, Mode: "risk", Text: "pkg/09", Page: Page{Limit: 50}})
+		result, err := repository.Query(context.Background(), QueryRequest{Operation: OperationQuery, Mode: "path", Text: "pkg/09", Page: Page{Limit: 50}})
 		if err != nil || len(result.Items) == 0 {
 			b.Fatalf("query: items=%d err=%v", len(result.Items), err)
 		}

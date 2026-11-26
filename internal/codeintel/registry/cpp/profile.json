@@ -1,0 +1,46 @@
+{
+  "function_kinds": [
+    "function_definition",
+    "lambda_expression"
+  ],
+  "containers": [
+    [
+      "class_specifier",
+      "name"
+    ],
+    [
+      "struct_specifier",
+      "name"
+    ]
+  ],
+  "identifier_kinds": [
+    "identifier",
+    "field_identifier",
+    "type_identifier",
+    "namespace_identifier"
+  ],
+  "import_strategies": [
+    "c_include"
+  ],
+  "receivers": [
+    [
+      "field_expression",
+      "argument"
+    ],
+    [
+      "qualified_identifier",
+      "scope"
+    ]
+  ],
+  "self_names": [
+    "this"
+  ],
+  "method_receivers": true,
+  "implicit_this": true,
+  "loops": [
+    "for_statement",
+    "for_range_loop",
+    "while_statement",
+    "do_statement"
+  ]
+}

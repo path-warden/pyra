@@ -1,0 +1,25 @@
+{
+  "function_kinds": [
+    "function_definition"
+  ],
+  "containers": [],
+  "identifier_kinds": [
+    "identifier",
+    "field_identifier",
+    "type_identifier"
+  ],
+  "import_strategies": [
+    "c_include"
+  ],
+  "receivers": [
+    [
+      "field_expression",
+      "argument"
+    ]
+  ],
+  "loops": [
+    "for_statement",
+    "while_statement",
+    "do_statement"
+  ]
+}

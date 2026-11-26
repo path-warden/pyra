@@ -197,6 +197,33 @@ func (s *Store) Close() error {
 }
 
 func (s *Store) build() error {
+	if err := s.buildCanon(); err != nil {
+		return err
+	}
+	// Unified search index over both tiers, keyed by ID and path like ReadBundle.
+	indexConcepts := map[string]*types.Concept{}
+	for i := range s.Canon {
+		it := &s.Canon[i]
+		indexConcepts[it.ID] = canonConcept(it)
+	}
+	return s.buildReference(indexConcepts)
+}
+
+// LoadCanon reads only the Canon tier: artifacts, the relationship graph, ID
+// lookup, and supersede resolution. It skips the Reference tier and the search
+// index, so latency-bound read-only callers (the agent context hooks,
+// OKF-6XT62SP2VB99 REQ-303) can resolve governance quickly. Search and
+// Discover return nothing on a Canon-only store.
+func LoadCanon(storeRoot string, cfg config.Config) (*Store, error) {
+	s := &Store{Root: storeRoot, Cfg: cfg}
+	if err := s.buildCanon(); err != nil {
+		return nil, err
+	}
+	return s, nil
+}
+
+// buildCanon loads the Canon tier and its derived relationship indexes.
+func (s *Store) buildCanon() error {
 	// Canon tier.
 	arts, err := canon.LoadCorpus(s.Root, s.Cfg)
 	if err != nil {
@@ -213,15 +240,13 @@ func (s *Store) build() error {
 	s.Graph = graph
 	s.entries = entries
 	s.rels = relate.Relationships(entries)
+	s.resolveAncestorRefs()
 	s.idByPath = relate.IdentityByPath(entries)
 	s.pathByID = map[string]string{}
 	for path, id := range s.idByPath {
 		s.pathByID[id.ID] = path
 	}
 	s.byID = map[string]*Item{}
-
-	// Unified search index over both tiers, keyed by ID and path like ReadBundle.
-	indexConcepts := map[string]*types.Concept{}
 
 	for _, a := range arts {
 		s.Canon = append(s.Canon, Item{
@@ -240,9 +265,13 @@ func (s *Store) build() error {
 	for i := range s.Canon {
 		it := &s.Canon[i]
 		s.byID[it.ID] = it
-		indexConcepts[it.ID] = canonConcept(it)
 	}
+	return nil
+}
 
+// buildReference loads the Reference tier and builds the unified search index
+// over indexConcepts (already holding the Canon concepts) plus Reference.
+func (s *Store) buildReference(indexConcepts map[string]*types.Concept) error {
 	// Reference tier: everything in the bundle not under a Canon root.
 	all, err := reader.ReadBundle(s.Root)
 	if err != nil {
@@ -327,4 +356,33 @@ func productText(p *model.Product) string {
 		b.WriteString("\n")
 	}
 	return strings.TrimSpace(b.String())
+}
+
+// resolveAncestorRefs attempts ancestor store resolution for any relationship
+// with a "target-not-found" issue. If the target ID is found in an ancestor
+// store, the issue is cleared and ResolvedPath is set to the ancestor artifact's
+// path. This allows sub-module stores to reference Canon from parent stores.
+func (s *Store) resolveAncestorRefs() {
+	// Collect all unresolved target IDs first.
+	var unresolved []string
+	for i := range s.rels {
+		if s.rels[i].Issue == relate.CodeTargetNotFound {
+			unresolved = append(unresolved, strings.TrimSpace(s.rels[i].Target))
+		}
+	}
+	if len(unresolved) == 0 {
+		return
+	}
+	// Single ancestor walk resolves all IDs at once.
+	resolved := ResolveAncestors(s.Root, unresolved)
+	for i := range s.rels {
+		if s.rels[i].Issue != relate.CodeTargetNotFound {
+			continue
+		}
+		ref := strings.TrimSpace(s.rels[i].Target)
+		if path, ok := resolved[ref]; ok {
+			s.rels[i].Issue = ""
+			s.rels[i].ResolvedPath = path
+		}
+	}
 }

@@ -174,16 +174,39 @@ never depends on it.
 | Package | Responsibility |
 |---|---|
 | `internal/config` | `.okf/config.yaml`: `repository_key`, `canon_roots`, `spec_roots`, `code_roots`, `ticketing.provider`, `enforcement` policy |
-| `internal/store` | The seam: load both tiers into one `Item`, build the unified search index, relationship graph, and resolved relationships; `Rebuild()` regenerates all derived state |
+| `internal/store` | The seam: load both tiers into one `Item`, build the unified search index, relationship graph, and resolved relationships; `Rebuild()` regenerates all derived state. `LoadCanon` loads only the Canon tier (no Reference, no search index) for latency-bound readers such as the context hooks |
 | `internal/retrieval` | The agent loop: `Assemble` = discover (both tiers) → ground (Canon: status, edges, citation; resolve superseded → successor) → pack under a token budget (Canon-first; `[REQ-NNN]` text kept verbatim; overflow → follow-up) |
 | `internal/sarif` | SARIF 2.1.0 emitter for CI |
 | `internal/changegate` | The **change-aware gate** (outside `internal/canon/...`): given a changed-file set (git staged / `--since` / explicit), resolve which Accepted Canon artifacts govern each file (literal path or symbol-id citation, deterministic full-corpus scan) and report drift on touched code. Emits ordinary `model.Issue`s classified by the shared `gate.ApplyPolicy` and merged into the corpus result. Depends on `store` + `codeintel`, so it is quarantined here and a boundary test forbids `internal/canon/...` from importing it. |
 | `internal/changerisk` | **Change-risk** (outside `internal/canon/...`): score a change (staged / commit / range) for defect risk from Kamei JIT diff metrics, lead with a repo-relative ranking, and emit PR directives (`risk-missing-tests`, `risk-missing-cochanges`, `risk-will-break`, `risk-governance` — the last reusing `changegate`). The scoring model + learned constants are confined to `model_constants.go` (swappable) and pinned by a parity test. Emits `model.Issue`s merged via `gate.ApplyPolicy`. Depends on `gitint` + `codeintel` + `store`. |
 | `internal/deadcode` | **Dead-code detection** (outside `internal/canon/...`): a thin consumer of `codegraph.Reachability` — it takes the `Unreachable` set, tiers each symbol by confidence (high = no references · medium = has textual/dynamic references · low = test helper) via one whole-source scan, estimates cleanup impact (line count via `codeintel.Source`), and flags governed dead code (an unreachable symbol still cited by Canon, literal symbol-id match). Excludes `Test*`/`main`. Surfaced via `pyra dead-code` and `get_dead_code`. Depends on `codegraph` + `codeintel` + `store`. |
-| `internal/codehealth` | The **code-health layer** (outside `internal/canon/...`): scores every file across three independently-capped signals (defect / maintainability / performance) from a ~28-marker deterministic biomarker roster over `codeintel` (a new AST-**metrics** pass: cyclomatic complexity, nesting, LCOM4 field access, error patterns), `gitint`, `codegraph`, and Canon governance, plus LCOV/Cobertura coverage ingestion and a Rabin–Karp clone detector. The scoring **kernel + calibrated constants** are confined to `kernel_constants.go` and pinned by a parity test. Surfaced via `pyra health` and `get_health`. Governance markers (`ungoverned_hotspot`/`stale_governance`/`contradictory_decision`) are the authority tie-in. The performance dimension is wired but present-but-empty (detectors deferred). Depends on `codeintel` + `gitint` + `codegraph` + `store` + `changegate`. |
-| `internal/codegraph` | The **code dependency graph** (outside `internal/canon/...`): from one `codeintel.Map` walk of the code roots it builds two-tier file+symbol nodes with containment, reference (name-resolved, edge-to-all-matches), and derived file→file edges, then runs standard self-contained analyses — PageRank centrality, deterministic label-propagation communities, Tarjan SCC cycles, and entry-point reachability (whose unreachable set feeds dead-code, #5). Surfaced via `pyra graph` and the `get_graph_centrality`/`get_communities`/`get_cycles` MCP tools (lazily built + cached on the server). No external graph library, no learned constants; betweenness + Leiden deferred. Depends on `codeintel` + `config`. |
+| `internal/codehealth` | The **code-health layer** (outside `internal/canon/...`): scores every file across three independently-capped signals (defect / maintainability / performance) from a ~28-marker deterministic biomarker roster over `codeintel` (a new AST-**metrics** pass: cyclomatic complexity, nesting, LCOM4 field access, error patterns), `gitint`, `codegraph`, and Canon governance, plus LCOV/Cobertura coverage ingestion and a Rabin–Karp clone detector. The scoring **kernel + calibrated constants** are confined to `kernel_constants.go` and pinned by a parity test. Surfaced via `pyra health` and `get_health`. Governance markers (`ungoverned_hotspot`/`stale_governance`/`contradictory_decision`) are the authority tie-in. The performance dimension is scored from the loop-scoped markers of `internal/perf`, which are performance-only (`dimensions`) under a 2.0 category cap. `expected` findings are not scored and are hidden unless `--all` is given. The REQ-902 `suggestion` label is computed over non-performance findings, so it is unchanged. `Inputs.Triage` (supplied by `internal/triage`) fingerprints findings; `false_positive` and still-`resolved` findings are neither scored nor listed unless `IncludeTriaged` is set. `CloneOccurrences` keeps clone spans, including same-file clones, for plans without changing the `dry_violation` finding. Depends on `codeintel` + `gitint` + `codegraph` + `store` + `changegate` + `perf`. |
+| `internal/perf` | **Performance detection** (outside `internal/canon/...`):
+  - `LoopScan` finds the loop statements and loop callbacks declared per language under `profile.json` `loops` and `loop_callbacks`.
+  - `sinks_constants.go` maps normalized callees to I/O, query, and regex-compile sinks, citing library documentation per entry.
+  - The same scan detects string `+=` accumulation and sequential awaits.
+  - `Chain` follows `calls` edges at or above `DefaultMinConfidence` for up to three hops, to repository functions that contain a sink.
+  - Each finding is labelled with actionability, magnitude, and an `advisory:` remediation.
+  - Depends on `codeintel` and `codegraph` only; code health adapts its findings. |
+| `internal/refactor` | **Refactoring plans** (outside `internal/canon/...`):
+  - `Plans` builds Extract Class (LCOM4 components), Extract Helper (clone pairs and identical free functions), Split File (label propagation over a `god_file`'s symbols), Break Cycle (a subset-DP minimum-confidence cut for cross-file SCCs of at most 12 symbols), and Move Method.
+  - Each plan gets a blast radius, effort, benefit, and stable ID, ranked by benefit × (1 + PageRank) / effort.
+  - `Patch` produces a verified delegation diff for identical free functions (Go, Python, JavaScript, TypeScript), and `DeletePatch` one for unreferenced, non-entry-point functions. Every other plan returns its steps with a reason. |
+| `internal/patchcheck` | `UnifiedDiff`, a line-LCS diff with three lines of context, and `Verify`, which runs `git apply --check` on a temporary patch file with a temporary `GIT_INDEX_FILE`. The working tree and index never change. Used by `internal/refactor` and the snapshot deletion proposals. |
+| `internal/triage` | **Finding triage** (outside `internal/canon/...`):
+  - `Fingerprint` hashes the marker, file, function, and normalized source line.
+  - `Store` persists `{status, reason, marker, file, file_sha, recorded_at}` atomically in `.pyra/intelligence/triage.json`. It refuses to write under a Canon root and leaves a corrupt file untouched.
+  - `Hook` feeds statuses to code health, reopening `resolved` findings when the file content changes.
+  - Nothing on the gate path imports it. |
+| `internal/healthsession` | Builds the shared code-health session (inputs, triage hook, and refactoring inputs), so `pyra health`, `get_health`, `set_finding_status`, and `generate_refactoring_code{plan_id}` return the same findings and plans. |
+| `internal/codegraph` | The **code dependency graph** (outside `internal/canon/...`): from one `codeintel.Facts` walk of the code roots (whose entries equal `codeintel.Map`'s) it builds two-tier file+symbol nodes with containment, reference (name-resolved, edge-to-all-matches `Out`), and derived file→file edges, then runs standard self-contained analyses — PageRank centrality, deterministic label-propagation communities, Tarjan SCC cycles, and entry-point reachability (whose unreachable set feeds dead-code, #5). A third build pass (`resolve.go`) labels every `Out` target with a kind, resolution origin, and fixed confidence (the single table in `edge_constants.go`) and adds external package nodes; `ReverseWithin`/`ForwardWithin` traverse labelled edges above a confidence floor. Surfaced via `pyra graph` (including `--edges`) and the `get_graph_centrality`/`get_communities`/`get_cycles` MCP tools (lazily built + cached on the server). No external graph library, no learned constants; betweenness + Leiden deferred. Depends on `codeintel` + `config`. |
 | `internal/gitint` | The **git-intelligence layer** (outside `internal/canon/...`): from one bounded `git log --numstat` walk it derives per-file metrics (commit windows, churn, age, temporal hotspot score, ownership %, recent owner, contributor count, bus factor, co-change), a repo-relative hotspot ranking (top-quartile churn + activity floors), and top-level-module rollups — all anchored to HEAD's commit time for byte-identical reruns. Pure git (no `codeintel` import; the "co-change minus import edges" join lives in `changerisk`). Surfaced via `pyra hotspots` / `pyra ownership` and the `get_hotspots` / `get_ownership` MCP tools; the `Churn`/`CoChangePartners`/`AuthorCommits` API is preserved for `changerisk`. |
-| `internal/mcp` | Read-only MCP server exposing Canon + discovery tools, the code-intelligence tools, and the two Canon↔code grounding tools |
+| `internal/mcp` | Read-only MCP server exposing Canon + discovery tools, the code-intelligence tools, the two Canon↔code grounding tools, and the repository-intelligence tools. Intelligence tools are registered from the typed `intelligence.ToolSpec` table and return the `{result, _meta}` envelope. `budget.go` keeps each intelligence result within the token budget by shedding whole list entries in the spec's `ShedOrder`, then eliding the longest strings, and records `_meta.omitted` with retry arguments. Legacy tools keep `--max-result-chars` truncation. `toolsurface.go` applies the `default`/`lean`/`all` tool profile, from `mcp.tools` or `--tools`, after every tool is registered, so authority tools are never filtered. |
+| `internal/hooks` | Hook installers for git, Claude Code, Codex, the Kiro IDE, and the Kiro CLI. Gate entries carry the `pyra-managed` marker. The opt-in context entries (`ContextInstaller`: Claude Code, Codex, and Kiro CLI) carry `pyra-managed:context`, and install touches only those, so gate entries stay byte-identical. Uninstall removes both. |
+| `internal/hookctx` | The **agent context hooks** behind the hidden `pyra hooks run <event> --host <host>`. `Parse` and `Render` confine the host payload and output formats (Claude Code, Codex, Kiro CLI; pinned by fixtures under `testdata/`). `Run` builds the session-start briefing (index freshness, Accepted Canon count, governing Canon for working-tree changes) and the pre-edit notice (with per-session de-duplication under `.pyra/intelligence/hooks/`). Governance is `changegate.Governing` over `store.LoadCanon`, which reads only the Canon tier. `Invoke` enforces the 2-second deadline and `recover()`, and fails silently. The boundary test forbids `internal/canon/...` and the gate command from importing it. |
+| `internal/intelengine` | The **engine adapter** (outside `internal/canon/...`): implements `intelligence.Analyzer` over `changerisk`, `gitint`, `codegraph`, and the `changerisk` test-convention map, so `get_change_risk`, `get_risk`, `get_blast_radius`, `get_dependency_path`, and `get_execution_flows` return the same analysis as the CLI. Caches the graph, PageRank, and history per repository state (HEAD plus a working-tree status digest). Reads Canon only through `store` read APIs; the boundary test forbids `internal/canon/...` from importing it. |
+| `internal/contracts` | **Cross-repository contracts** (outside `internal/canon/...`; a boundary test forbids Canon from importing it): per workspace member, extracts HTTP providers from OpenAPI 3.x documents and Go (net/http, chi, gin, echo), Python (FastAPI, Flask, Django), JS/TS (Express, NestJS), and Spring (Java, Kotlin) routes, and HTTP consumers from fetch, axios, requests, httpx, Go net/http, RestTemplate, and WebClient calls. Embedded queries under `queries/<lang>/` locate call sites; Go post-processors resolve same-file mount prefixes, and a literal evaluator folds literals, `+`, templates, f-strings, and `fmt.Sprintf`. `LinkAll` labels links `exact`/`candidate`, and dynamic consumers stay unmatched with a reason. It also reads package manifests (go.mod, package.json, pyproject.toml, requirements, Cargo.toml, pom.xml), and `CompareOpenAPI` reports breaking changes. Depends on `codeintel` only. |
+| `internal/workspace` | **Multi-repository workspaces**: the confined membership manifest (with `rules` and `service_bases`), bounded-concurrency `Federation` queries, `BuildEdges` (contracts → `http` edges, manifest dependencies → `package` edges, persisted atomically to `.pyra/intelligence/workspace/{contracts,edges}.json`), `Analyze` (rules and cycles), `CrossRepoBlast`, and `CallTool`, which routes the workspace-capable MCP tools' `repo` argument for both the stdio and HTTP MCP faces. An unavailable member becomes a `Failure` entry and never blocks the others. |
 
 ### Code intelligence: `internal/codeintel` (pure-Go, read-only, offline)
 
@@ -195,9 +218,11 @@ scheme, output shapes, and extraction semantics mirror grove for parity.
 |---|---|
 | `codeintel.go` | Package doc + the output types (`Symbol`, `Defect`, `SourceResult`, `CallSite`, `FileMap`/`MapEntry`, `DefinitionResult`). |
 | `symbolid.go` | The `symbol-id` scheme `<lang>:<relpath>#<name>@<line>` (1-based): `FormatID`, and the two distinct parsers `ParseID` and `ParsePos`. |
-| `registry.go` + `registry/<lang>/` | `//go:embed`-ed per-language `tags.scm`/`locals.scm`/`imports.scm` + `profile.json`; resolves a file to its grammar (via gotreesitter) and query set. Supported: Go, Python, JavaScript, TypeScript, TSX, Java, Rust. |
-| `engine.go`, `resolve.go` | Parse-on-demand extraction (tags query → `Symbol`s, parent via `containers`, overlap dedup), `Check` (ERROR/MISSING), and scope-aware `definition --at` resolution. |
-| `ops.go`, `opshelpers.go`, `imports.go`, `ignore.go` | The seven operations, `.gitignore`-aware/root-confined directory walks, and import-edge resolution (`dotted_package` / `relative_path`). |
+| `registry.go` + `registry/<lang>/` | `//go:embed`-ed per-language `tags.scm`/`locals.scm`/`imports.scm`/`types.scm` + `profile.json` (function kinds, containers, receiver fields, self names, import strategies); resolves a file to its grammar (via gotreesitter) and query set, reports `CoverageTier` (`full`/`partial`/`unparsed`). Default set: C, C++, Go, Java, JavaScript, Kotlin, Python, Rust, TypeScript, TSX. Every query file was authored for Pyra from grammar node types. |
+| `engine.go`, `resolve.go` | Parse-on-demand extraction (tags query → `Symbol`s, parent via `containers`, receiver of member references, overlap dedup), `Check` (ERROR/MISSING), and scope-aware `definition --at` resolution. |
+| `ops.go`, `opshelpers.go`, `imports.go`, `ignore.go` | The seven operations, `.gitignore`-aware/root-confined directory walks, and import-edge resolution for `definition --at` (`dotted_package` / `relative_path`). |
+| `facts.go`, `importres.go`, `manifests.go`, `coverage.go` | Graph-resolution inputs: per-file `Facts` (Map entries plus reference sites with receivers and local bindings, import bindings, re-exports, type bindings, return types, method owners); `ImportResolver` with the `dotted_package`, `py_init_reexport`, `relative_path`, `tsconfig_paths`, `package_workspaces`, `js_barrel`, `go_module`, `jvm_package_dir`, `c_include`, and `rust_module` strategies, reading each manifest once; `LanguageCoverage` for `pyra doctor`/`pyra intel status`. |
+| `metrics.go`, `metricsprofiles.go` | Per-function AST metrics for code health, with a profile per default language. |
 
 Grammars are embedded at build time via gotreesitter's `grammar_subset` build tags (set in
 the Makefile), so no operation performs any network access and the release binary stays
@@ -303,6 +328,138 @@ sequenceDiagram
     MCP-->>Agent: budgeted context + citations
 ```
 
+### Repository-intelligence engines (`internal/intelligence` ↔ `internal/intelengine`)
+
+`internal/intelligence` owns the `Repository` seam and the snapshot. It never imports the
+analysis engines, except the code graph's edge-origin table used to label snapshot edges. Instead it defines an `Analyzer` interface, and each face injects the
+`internal/intelengine` implementation when it opens a repository
+(`intelligence.NewRepository(root).WithAnalyzer(intelengine.New(root))`):
+
+```
+MCP / HTTP /mcp tool call
+  → intelligence.ToolSpec.Request: typed arguments → QueryRequest (text/query alias the
+    primary argument; undeclared arguments → ignored_arguments)
+  → Repository.Query
+      analyzer modes (risk, change risk, blast radius, dependency path, flows)
+        → Analyzer (intelengine) → changerisk.Assess / gitint / codegraph
+        → QueryResult{Data: structured engine result, Items: projection}
+        (no analyzer → typed "unavailable" error, never placeholder scoring)
+      all other modes → the intelligence snapshot
+  → intelligence.CallTool: {result, _meta}
+      _meta = indexed_revision, live_head, stale, index_age_seconds, timing_ms,
+              evidence_basis, ignored_arguments
+```
+
+`get_change_risk` marshals its report with `changerisk.MarshalReport`, the same function
+`pyra risk --json` uses, so the two outputs are identical by construction. The gate keeps
+calling `changerisk.Assess` directly, so nothing in this path can change gate output.
+
+The `_meta` envelope is MCP-only; HTTP `/v1/` keeps the `QueryResult` shape the TypeScript
+client and VS Code extension consume.
+
+### Contract linking (`internal/contracts` ↔ `internal/workspace`)
+
+```
+workspace manifest (members, rules, service_bases)
+  → BuildEdges: per member, bounded concurrency (a missing member → Failure)
+      contracts.ExtractMember(member root)
+        codeintel.WalkFiles (gitignore-aware) → OpenAPI documents, source files, manifests
+        providers: OpenAPI operations · framework routes (+ same-file prefixes; else prefix_unknown)
+        consumers: client calls → literal evaluator → method + normalized path
+                   (or unmatched: dynamic_url | unknown_base | computed_method)
+        packages: declared names and dependencies
+  → contracts.LinkAll: exact (same METHOD + path, known prefix)
+                       candidate (after an unknown prefix or a service base)
+  → edges: consumer repo → provider repo (http), dependent → owner (package), with evidence
+  → .pyra/intelligence/workspace/{contracts,edges}.json (atomic; never a Canon root)
+consumers of the edges:
+  Manifest.Analyze(edges) → workspace status / rules / check (exit 1, SARIF) · get_conformance, get_architecture (repo=all)
+  CrossRepoBlast → member blast radius (intelengine) + linked consumers in other members → get_blast_radius (repo=all)
+  workspace breaking → git show base:spec vs head → CompareOpenAPI → findings + LinkAll consumers
+```
+
+IDs are `http::<METHOD>::<normalized path>`, and `grpc::` and `topic::` are reserved. Output is sorted at every step, so two runs on identical workspace state write byte-identical files. Nothing here feeds `pyra gate`.
+
+### Hook context (`internal/hookctx`), budgeting, and profiles
+
+```
+agent host event (Claude Code / Codex SessionStart·PreToolUse, Kiro CLI agentSpawn; Kiro CLI ignores preToolUse stdout)
+  → pyra hooks run <session-start|pre-edit> --host <host>   (stdin JSON; 2 s deadline; recover)
+      hookctx.Parse(host) → {session_id, cwd, target paths}   (Codex: apply_patch file headers)
+      FindRoot(cwd) → store.LoadCanon (Canon tier only) → changegate.Governing (the gate's resolution)
+      session-start: manifest revision vs HEAD(+dirty) · Accepted Canon count
+                     · governing Canon for `git diff --name-only HEAD` → trim whole entries to briefing_max_chars
+      pre-edit:      governing Canon for the target − artifacts cited this session
+                     → .pyra/intelligence/hooks/<session>.json (atomic; pruned after 7 days)
+      hookctx.Render(host) → hookSpecificOutput.additionalContext JSON | plain text
+  → exit 0 always; any error, timeout, or panic → no output (PYRA_HOOK_DEBUG=1 → stderr)
+```
+
+Hooks never emit a permission decision or a modified tool input, and they never write Canon.
+
+MCP intelligence results pass through `budget.go` after `intelligence.CallTool`. A result within `--max-result-chars` (converted to the offline token estimator's tokens at the result's own characters-per-token ratio) is returned unchanged. Otherwise `Shed` drops tail entries of each `ShedOrder` list by binary search, keeps at least one item, and then elides the longest string fields. It records `{class, count, retry}` in `_meta.omitted`. `retry` is the original arguments plus `offset` and `limit`, sized by the measured per-entry cost so that the retried page fits. `CallTool` honours `offset` by asking the backend for `offset+limit` and windowing `items` and the spec's `data` lists. The server registers every tool, and then `toolsurface.go` deletes the profile-filterable tools that the resolved profile, plus `add` and minus `remove`, does not enable.
+
+### Performance, plans, and triage (`internal/perf` → `internal/codehealth` → `internal/refactor`)
+
+```
+codeintel.Parse (per file) ─ LoopScan(profile loops, loop_callbacks) ─ per-iteration nodes
+   ├─ direct: callee → sinks_constants (io | query | regex_compile) · string += · await
+   └─ chain:  loop call → calls edge (≥ 0.50) → Chain ≤ 3 hops → symbol containing a sink
+        → classify (actionable | expected | investigate · grows_with_data | bounded | unknown)
+codehealth.Analyze
+   detectors (+ performance) → Triage hook (fingerprint; false_positive / resolved → unscored)
+   → ScoreFile (performance markers deduct only from performance) → topMarker(non-performance)
+   → listing (expected hidden unless --all; triaged hidden unless --include-triaged)
+refactor.Plans(report, graph, git)
+   Extract Class · Extract Helper · Split File · Break Cycle · Move Method
+   → blast radius, effort, benefit, rank = benefit × (1 + PageRank) / effort, stable ID
+generate_refactoring_code{plan_id} → Patch / DeletePatch → patchcheck.UnifiedDiff → git apply --check (temporary index)
+pyra health triage / set_finding_status (opt-in) → .pyra/intelligence/triage.json
+pyra gate  ── never reads any of this
+```
+
+### Edge resolution (`internal/codegraph` pass 3)
+
+```
+codeintel.Facts (per file)
+  entries ──────────────▶ pass 1 nodes + name index ─▶ pass 2 Out (every name match; unchanged)
+  sites, imports,                                                   │
+  types, owners ──▶ ImportResolver (manifests read once) ─┐         ▼
+                                                          └─▶ pass 3: per reference site, first
+                                                              strategy that selects a candidate:
+                                                              local_scope → import_resolved →
+                                                              receiver_typed → same_file →
+                                                              same_package → name_unique
+                                                              unselected candidates → name_ambiguous
+                                                              strongest origin per target wins
+                                                                    │
+                           SymbolNode.Edges (one per Out target, then imports edges to
+                           Graph.External "external:<ecosystem>:<package>")
+```
+
+- **Kinds.** `calls`, `references`, `imports`, `extends`, `implements`, `type_use`, from the tags
+  capture (`@reference.call`, `@reference.class`, `@reference.extends`, …).
+- **Origins and confidence** are fixed in `edge_constants.go`: `local_scope` 0.95,
+  `import_resolved` 0.90, `receiver_typed` 0.85, `same_file` 0.75, `same_package` 0.65,
+  `name_unique` 0.55, `name_ambiguous` 0.30. A candidate matches only within the reference's
+  language family, and a bare call in a language without implicit receivers never selects a
+  method. A receiver whose type is external (for example `testing.T`), or a name bound to an
+  external import or shadowed by a local, selects nothing, so its matches stay `name_ambiguous`.
+- **External nodes** key unresolvable imports by normalized package (npm scope/name, Go module
+  path, Python top-level package, JVM package, Rust crate, C/C++ header). They live in
+  `Graph.External`, outside `Symbols`, so centrality, communities, cycles, and reachability
+  never see them.
+- **Default floor.** `DefaultMinConfidence` (0.50) excludes `name_ambiguous`. `intelengine` blast
+  radius, dependency paths, and flows use it unless a `min_confidence` is supplied, and report
+  `confidence_floor` / `external` terminations. Dead code and the whole-graph analyses keep
+  iterating `Out`, so any edge counts as a use and their output is unchanged.
+- **Fallback.** A file whose facts or resolution fail (a recovered panic) is stamped by candidate
+  count alone (`name_unique`/`name_ambiguous`) and recorded in `Graph.Diagnostics`.
+- **Snapshots.** Schema 2 persists `kind`, `origin`, and `confidence` on every snapshot edge.
+  Schema-1 snapshots are still read; their edges count as `name_unique` and tool results report
+  `evidence_basis: legacy_snapshot`.
+- `changerisk` keeps its private name-based graph, so `pyra gate --risk` is unaffected.
+
 ### Code intelligence (parse on demand)
 
 ```
@@ -401,9 +558,20 @@ When interoperating, the two tools meet at the Open Knowledge Format: rac-core c
   `unresolved` path). Run under `-race`.
 - **Code-intelligence boundary test**: fails the build if `internal/canon/...` ever depends
   on `internal/codeintel`, `internal/changegate`, `internal/changerisk`, `internal/gitint`,
-  `internal/codegraph`, `internal/codehealth`, `internal/deadcode`, or the tree-sitter runtime, keeping the gate
+  `internal/codegraph`, `internal/codehealth`, `internal/deadcode`, `internal/perf`, `internal/refactor`,
+  `internal/triage`, `internal/patchcheck`, or the tree-sitter runtime, keeping the gate
   untouched by any of these features. The Makefile's `build-all` (with `CGO_ENABLED=0`) is the executable proof
   that the binary stays cgo-free and cross-compilable.
+- **Performance, plan, and triage tests**:
+  - Seeded direct-sink fixtures for every marker in every default language.
+  - Chains of one, two, and three hops, and a four-hop negative case.
+  - Actionability and magnitude tables.
+  - Files without sinks score 10.0 on performance, and a pre-slice golden pins defect and maintainability scores and the REQ-902 label.
+  - Each plan type, the SCC bound, and rank order with stable IDs.
+  - Diffs pass `git apply --check` and leave a checksummed tree unchanged.
+  - Every triage status, corrupt-file handling, the Canon-root refusal, and opt-in MCP registration.
+  - Gate goldens are byte-identical with a triage file present.
+  - CLI/MCP plan equivalence.
 - **Code-graph tests**: build (node/containment/reference edges incl. name-collision
   edge-to-all, file-edge aggregation, unresolved→no-edge, node-cap truncation, per-language
   exported detection); PageRank (hub outranks leaf, dangling handling, determinism);

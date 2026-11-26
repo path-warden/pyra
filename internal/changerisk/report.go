@@ -1,6 +1,7 @@
 package changerisk
 
 import (
+	"encoding/json"
 	"fmt"
 	"math"
 	"sort"
@@ -99,6 +100,12 @@ func Assess(repo, storeRoot string, ch Change, st *store.Store, ops *codeintel.O
 	sortFindings(directives)
 	rep.Directives = directives
 	return rep, nil
+}
+
+// MarshalReport renders a report exactly as `pyra risk --json` prints it. Every
+// face that returns a change-risk report uses it so their outputs cannot diverge.
+func MarshalReport(r Report) ([]byte, error) {
+	return json.MarshalIndent(r, "", "  ")
 }
 
 // HeadlineText renders the repo-relative headline (priority + percentile) with
