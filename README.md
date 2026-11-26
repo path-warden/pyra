@@ -1032,10 +1032,18 @@ Pyra reads repositories that other people, or agents, may have written. No git c
 
 - ignores system and global git configuration (`~/.gitconfig` included);
 - runs no hooks, file-system monitor, external diff driver, textconv filter, pager, or credential helper;
+- runs no clean, smudge, or process filter: before each command Pyra reads the repository's `filter.*` settings, including files they include, and overrides every driver with an empty command;
+- verifies no signature, so a commit that carries one, real or forged, never makes `git log` run `gpg.program`;
+- produces no colored output, whatever `color.ui` says;
+- does not look inside submodules, so a submodule's own configuration cannot run a filter either. As a result, Pyra's dirty-tree checks do not see changes made inside a submodule;
 - allows no transport protocol and fetches no missing objects, so a shallow or partial clone is read as it is and never filled in over the network;
 - receives an environment built from an allowlist: `PATH`, `HOME`, `TMPDIR`, `LANG`, `LC_*`, and the variables a git hook sets (`GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE`, `GIT_COMMON_DIR`, and the object directories), so `pyra gate --diff` in a hook still reads the index the hook was given.
 
 Because global configuration is ignored, a `safe.directory` entry in `~/.gitconfig` no longer applies. If you run Pyra on a repository that another account owns and git reports "dubious ownership", set `PYRA_GIT_SAFE_DIRECTORY` to the repository path. Pyra passes it to git as `-c safe.directory=<path>`, which git honors on the command line but never from the repository itself.
+
+If a repository defines a filter driver whose name contains `=`, Pyra cannot override it on the git command line, so it refuses to run git there and reports the driver.
+
+The filter protection reads the configuration and then runs the command, as two processes. It holds for a repository that nothing rewrites while Pyra reads it, such as a checkout that only Pyra's user can write. A process that can rewrite `.git/config` while Pyra runs can slip a filter in between the two steps.
 
 ---
 

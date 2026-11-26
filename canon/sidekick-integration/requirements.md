@@ -87,10 +87,10 @@ make Pyra an audit store: Sidekick keeps the run ledger and the decision records
 ### Requirement 2: Hardened git execution
 
 - [REQ-201] Pyra SHALL start every git subprocess with system and global git configuration disabled.
-- [REQ-202] Pyra SHALL start every git subprocess with hooks, the file-system monitor, external diff drivers, textconv filters, and pagers disabled.
+- [REQ-202] Pyra SHALL start every git subprocess with hooks, the file-system monitor, external diff drivers, textconv filters, clean, smudge, and process filters, signature verification, pagers, and colored output disabled.
 - [REQ-203] Pyra SHALL start every git subprocess with transport protocols disabled and lazy fetching of missing objects disabled.
 - [REQ-204] WHEN Pyra runs inside a git hook that set `GIT_INDEX_FILE`, `GIT_DIR`, or `GIT_WORK_TREE` THEN Pyra SHALL pass those variables to its git subprocesses unchanged, so the pre-commit gate keeps reading the staged index.
-- [REQ-205] IF a repository's local configuration names a file-system monitor, an external diff driver, or a textconv filter THEN no Pyra command SHALL execute it.
+- [REQ-205] IF a repository's local configuration names a file-system monitor, an external diff driver, a textconv filter, a clean, smudge, or process filter, or a signature-verification program THEN no Pyra command SHALL execute it.
 - [REQ-206] Pyra SHALL make every git subprocess call through one shared runner, and a test SHALL fail when any package outside that runner starts `git` directly.
 
 ### Requirement 3: Explicit subject and evidence document

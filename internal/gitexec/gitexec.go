@@ -39,14 +39,25 @@ const SafeDirectoryEnv = "PYRA_GIT_SAFE_DIRECTORY"
 // it: with an empty driver configured, a diffing subcommand that is missing from
 // diffingSubcommands fails with "cannot run" instead of running the
 // repository's driver. TestHostileRepositoryRunsNothing shows both behaviors.
+//
+// log.showSignature=false keeps git log and git show from running gpg.program
+// on a commit that carries a signature, which anyone can write by hand.
+// color.ui=never keeps a repository's color setting out of output Pyra
+// parses. diff.ignoreSubmodules=all keeps git status and git diff from running
+// git inside a submodule, under the submodule's own configuration, whose
+// filters the probe in filters.go does not see.
 func hardening() []string {
 	return []string{
+		"--no-pager",
 		"-c", "core.fsmonitor=false",
 		"-c", "core.hooksPath=" + os.DevNull,
 		"-c", "core.pager=cat",
 		"-c", "diff.external=",
 		"-c", "protocol.allow=never",
 		"-c", "credential.helper=",
+		"-c", "log.showSignature=false",
+		"-c", "color.ui=never",
+		"-c", "diff.ignoreSubmodules=all",
 		"--no-optional-locks",
 	}
 }
@@ -55,15 +66,23 @@ func hardening() []string {
 // --no-textconv, inserted right after the subcommand.
 var diffingSubcommands = map[string]bool{"diff": true, "log": true, "show": true}
 
-// Args returns the full argument list Pyra passes to the git binary: the
+// Args returns the argument list Pyra passes to the git binary, without the
+// per-repository filter overrides that Runner adds after probing: the
 // hardening configuration, then `-C dir` when dir is not empty, then args with
 // the diff flags added after a diffing subcommand. args[0] must be the
 // subcommand.
 func Args(dir string, args ...string) []string {
+	return build(dir, nil, args)
+}
+
+// build is Args with extra configuration (pairs of "-c", "key=value") placed
+// after the hardening, so it overrides the repository's own.
+func build(dir string, extra, args []string) []string {
 	out := hardening()
 	if safe := os.Getenv(SafeDirectoryEnv); safe != "" {
 		out = append(out, "-c", "safe.directory="+safe)
 	}
+	out = append(out, extra...)
 	if dir != "" {
 		out = append(out, "-C", dir)
 	}
@@ -140,13 +159,19 @@ type Runner struct {
 	Env []string
 }
 
-// Command returns an unstarted git command with the hardened arguments and
-// environment, for a caller that needs stdin, stderr, or streaming. Prefer
-// Output.
-func (r Runner) Command(ctx context.Context, args ...string) *exec.Cmd {
-	cmd := exec.CommandContext(ctx, "git", Args(r.Dir, args...)...)
+// Command returns an unstarted git command with the hardened arguments,
+// the repository's filter overrides, and the hardened environment, for a
+// caller that needs stdin, stderr, or streaming. Prefer Output. It returns an
+// error, and no command, when the repository defines a filter that cannot be
+// overridden (see filters.go).
+func (r Runner) Command(ctx context.Context, args ...string) (*exec.Cmd, error) {
+	overrides, err := r.filterOverrides(ctx)
+	if err != nil {
+		return nil, err
+	}
+	cmd := exec.CommandContext(ctx, "git", build(r.Dir, overrides, args)...)
 	cmd.Env = Environ(r.Env...)
-	return cmd
+	return cmd, nil
 }
 
 // Output runs git and returns its standard output.
@@ -157,7 +182,11 @@ func (r Runner) Output(args ...string) ([]byte, error) {
 // OutputContext runs git under ctx and returns its standard output. A failure
 // is an *Error, which unwraps to the underlying *exec.ExitError.
 func (r Runner) OutputContext(ctx context.Context, args ...string) ([]byte, error) {
-	out, err := r.Command(ctx, args...).Output()
+	cmd, err := r.Command(ctx, args...)
+	if err != nil {
+		return nil, err
+	}
+	out, err := cmd.Output()
 	if err != nil {
 		return out, wrap(args, err)
 	}

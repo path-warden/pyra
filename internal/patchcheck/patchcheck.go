@@ -194,7 +194,10 @@ func Verify(root, diff string) error {
 		return err
 	}
 	git := gitexec.Runner{Dir: root, Env: []string{"GIT_INDEX_FILE=" + filepath.Join(dir, "index")}}
-	cmd := git.Command(stdcontext.Background(), "apply", "--check", patchFile)
+	cmd, err := git.Command(stdcontext.Background(), "apply", "--check", patchFile)
+	if err != nil {
+		return err
+	}
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {

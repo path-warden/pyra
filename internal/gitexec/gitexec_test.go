@@ -11,8 +11,9 @@ import (
 func TestArgsPrefixHardeningAndDir(t *testing.T) {
 	t.Setenv(SafeDirectoryEnv, "")
 	got := strings.Join(Args("/repo", "rev-parse", "HEAD"), " ")
-	want := "-c core.fsmonitor=false -c core.hooksPath=" + os.DevNull + " -c core.pager=cat -c diff.external= " +
-		"-c protocol.allow=never -c credential.helper= --no-optional-locks -C /repo rev-parse HEAD"
+	want := "--no-pager -c core.fsmonitor=false -c core.hooksPath=" + os.DevNull + " -c core.pager=cat -c diff.external= " +
+		"-c protocol.allow=never -c credential.helper= -c log.showSignature=false -c color.ui=never " +
+		"-c diff.ignoreSubmodules=all --no-optional-locks -C /repo rev-parse HEAD"
 	if got != want {
 		t.Fatalf("Args:\n got %s\nwant %s", got, want)
 	}
