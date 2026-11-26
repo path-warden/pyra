@@ -1026,6 +1026,19 @@ These read-only tools share the same evidence, provenance, freshness, authority,
 
 ---
 
+## How Pyra runs git
+
+Pyra reads repositories that other people, or agents, may have written. No git command it runs can execute a program that the repository configures, reach the network, or pick up your personal git settings. Every git process Pyra starts:
+
+- ignores system and global git configuration (`~/.gitconfig` included);
+- runs no hooks, file-system monitor, external diff driver, textconv filter, pager, or credential helper;
+- allows no transport protocol and fetches no missing objects, so a shallow or partial clone is read as it is and never filled in over the network;
+- receives an environment built from an allowlist: `PATH`, `HOME`, `TMPDIR`, `LANG`, `LC_*`, and the variables a git hook sets (`GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE`, `GIT_COMMON_DIR`, and the object directories), so `pyra gate --diff` in a hook still reads the index the hook was given.
+
+Because global configuration is ignored, a `safe.directory` entry in `~/.gitconfig` no longer applies. If you run Pyra on a repository that another account owns and git reports "dubious ownership", set `PYRA_GIT_SAFE_DIRECTORY` to the repository path. Pyra passes it to git as `-c safe.directory=<path>`, which git honors on the command line but never from the repository itself.
+
+---
+
 ## Appendix: Reference tier and OKF format
 
 The Reference tier is optional supporting material (abundant, summarized, searchable) rendered as an **Open Knowledge Format** (OKF) bundle: human- and agent-readable Markdown with YAML frontmatter, exchangeable without a central registry ([What is OKF?](https://openknowledgeformat.com/what-is-okf)). It is the right tool when you want a large docs corpus usable as agent memory without standing up a vector store.

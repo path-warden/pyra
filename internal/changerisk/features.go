@@ -14,8 +14,9 @@ package changerisk
 
 import (
 	"math"
-	"os/exec"
 	"strings"
+
+	"github.com/chasedputnam/pyra/internal/gitexec"
 )
 
 // ChangeFeatures holds common just-in-time change metrics for one change (a
@@ -44,7 +45,7 @@ type fileChange struct {
 
 // git runs a git command at root and returns stdout (empty on error).
 func git(root string, args ...string) string {
-	out, err := exec.Command("git", append([]string{"-C", root}, args...)...).Output()
+	out, err := gitexec.Runner{Dir: root}.Output(args...)
 	if err != nil {
 		return ""
 	}

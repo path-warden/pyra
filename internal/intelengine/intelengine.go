@@ -15,7 +15,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -25,6 +24,7 @@ import (
 	"github.com/chasedputnam/pyra/internal/codegraph"
 	"github.com/chasedputnam/pyra/internal/codeintel"
 	"github.com/chasedputnam/pyra/internal/config"
+	"github.com/chasedputnam/pyra/internal/gitexec"
 	"github.com/chasedputnam/pyra/internal/gitint"
 	"github.com/chasedputnam/pyra/internal/intelligence"
 	"github.com/chasedputnam/pyra/internal/store"
@@ -181,11 +181,11 @@ func (e *Engine) codeRoots() []string {
 // stateKey identifies the repository state: HEAD plus a digest of the working
 // tree status. It is "" outside git, which disables caching.
 func stateKey(root string) string {
-	head, err := exec.Command("git", "-C", root, "rev-parse", "HEAD").Output()
+	head, err := gitexec.Runner{Dir: root}.Output("rev-parse", "HEAD")
 	if err != nil {
 		return ""
 	}
-	status, err := exec.Command("git", "-C", root, "status", "--porcelain", "--", ".", ":(exclude).pyra").Output()
+	status, err := gitexec.Runner{Dir: root}.Output("status", "--porcelain", "--", ".", ":(exclude).pyra")
 	if err != nil {
 		return ""
 	}

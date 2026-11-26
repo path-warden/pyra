@@ -1,8 +1,9 @@
 package gitint
 
 import (
-	"os/exec"
 	"strings"
+
+	"github.com/chasedputnam/pyra/internal/gitexec"
 )
 
 // fileDelta is one file's line change within a commit. Binary rows count 0.
@@ -36,8 +37,7 @@ const gitLogFormat = "--format=" + recSep + "%H" + fieldSep + "%an" + fieldSep +
 // records, the anchor timestamp asOf (the max commit ts = HEAD's commit time),
 // whether the walk hit the window cap, and ok=false when root is not a git repo.
 func walk(root string, window int) (recs []commitRec, asOf int64, capped bool, ok bool) {
-	out, err := exec.Command("git", "-C", root,
-		"log", "-n"+itoa(window), "--no-merges", "--no-renames", "--date-order", gitLogFormat, "--numstat").Output()
+	out, err := gitexec.Runner{Dir: root}.Output("log", "-n"+itoa(window), "--no-merges", "--no-renames", "--date-order", gitLogFormat, "--numstat")
 	if err != nil {
 		return nil, 0, false, false
 	}

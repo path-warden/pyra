@@ -11,11 +11,12 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/chasedputnam/pyra/internal/gitexec"
 )
 
 // Config bounds scanning. Zero values select conservative defaults.
@@ -268,8 +269,8 @@ func scanGit(ctx context.Context, c Config) (Result, error) {
 		return Result{}, err
 	}
 	ignore := loadIgnore(root)
-	cmd := exec.CommandContext(ctx, "git", "-C", root, "rev-list", "--objects", "--all")
-	raw, err := cmd.Output()
+	git := gitexec.Runner{Dir: root}
+	raw, err := git.OutputContext(ctx, "rev-list", "--objects", "--all")
 	if err != nil {
 		return Result{}, err
 	}
@@ -293,8 +294,7 @@ func scanGit(ctx context.Context, c Config) (Result, error) {
 		if err := ctx.Err(); err != nil {
 			return Result{}, err
 		}
-		q := exec.CommandContext(ctx, "git", "-C", root, "cat-file", "blob", o.id)
-		b, e := q.Output()
+		b, e := git.OutputContext(ctx, "cat-file", "blob", o.id)
 		if e != nil {
 			continue
 		}
@@ -316,7 +316,7 @@ func scanGit(ctx context.Context, c Config) (Result, error) {
 	return Result{Findings: out}, nil
 }
 func historyCommit(ctx context.Context, root, path string) string {
-	b, e := exec.CommandContext(ctx, "git", "-C", root, "log", "--all", "-n", "1", "--format=%H", "--", path).Output()
+	b, e := gitexec.Runner{Dir: root}.OutputContext(ctx, "log", "--all", "-n", "1", "--format=%H", "--", path)
 	if e != nil {
 		return ""
 	}

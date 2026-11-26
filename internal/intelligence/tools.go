@@ -4,12 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/chasedputnam/pyra/internal/gitexec"
 )
 
 // Tool parameter types.
@@ -442,7 +443,7 @@ func CallTool(ctx context.Context, repo Repository, root string, spec ToolSpec, 
 }
 
 func liveHead(root string) string {
-	out, err := exec.Command("git", "-C", root, "rev-parse", "HEAD").Output()
+	out, err := gitexec.Runner{Dir: root}.Output("rev-parse", "HEAD")
 	if err != nil {
 		return ""
 	}

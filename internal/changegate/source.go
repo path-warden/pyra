@@ -3,10 +3,11 @@ package changegate
 import (
 	"errors"
 	"fmt"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/chasedputnam/pyra/internal/gitexec"
 )
 
 // SourceKind selects how the change set is obtained.
@@ -65,10 +66,9 @@ func gitDiff(storeRoot string, args []string) ([]string, error) {
 	if err != nil {
 		return nil, ErrNoChangeSource
 	}
-	full := append([]string{"-C", storeRoot}, args...)
-	out, err := exec.Command("git", full...).Output()
+	out, err := gitexec.Runner{Dir: storeRoot}.Output(args...)
 	if err != nil {
-		return nil, fmt.Errorf("git %s: %w", strings.Join(args, " "), err)
+		return nil, err // a *gitexec.Error, which names the command
 	}
 	absStore, err := realAbs(storeRoot)
 	if err != nil {
@@ -85,7 +85,7 @@ func gitDiff(storeRoot string, args []string) ([]string, error) {
 }
 
 func gitTopLevel(storeRoot string) (string, error) {
-	out, err := exec.Command("git", "-C", storeRoot, "rev-parse", "--show-toplevel").Output()
+	out, err := gitexec.Runner{Dir: storeRoot}.Output("rev-parse", "--show-toplevel")
 	if err != nil {
 		return "", err
 	}

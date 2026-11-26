@@ -10,7 +10,6 @@ import (
 	"encoding/hex"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -19,6 +18,7 @@ import (
 	"github.com/chasedputnam/pyra/internal/codehealth"
 	"github.com/chasedputnam/pyra/internal/codeintel"
 	"github.com/chasedputnam/pyra/internal/config"
+	"github.com/chasedputnam/pyra/internal/gitexec"
 	"github.com/chasedputnam/pyra/internal/gitint"
 	"github.com/chasedputnam/pyra/internal/refactor"
 	"github.com/chasedputnam/pyra/internal/store"
@@ -148,9 +148,7 @@ func StateKey(root string) string {
 	defer cancel()
 	var outs [][]byte
 	for _, args := range [][]string{{"rev-parse", "HEAD", "--show-toplevel"}, {"status", "--porcelain", "-z", "--untracked-files=all", "--", ".", ":(exclude).pyra"}} {
-		cmd := exec.CommandContext(ctx, "git", append([]string{"--no-optional-locks", "-C", root}, args...)...)
-		cmd.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0")
-		out, err := cmd.Output()
+		out, err := gitexec.Runner{Dir: root}.OutputContext(ctx, args...)
 		if err != nil {
 			// Outside git every call is a fresh state.
 			return fmt.Sprintf("nogit-%d", time.Now().UnixNano())

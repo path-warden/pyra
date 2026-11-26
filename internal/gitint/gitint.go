@@ -11,9 +11,10 @@
 package gitint
 
 import (
-	"os/exec"
 	"sort"
 	"strings"
+
+	"github.com/chasedputnam/pyra/internal/gitexec"
 )
 
 // maxFilesPerCommitForCoChange caps co-change pairing: a commit touching more
@@ -102,8 +103,7 @@ func (h *History) AuthorCommits(author, upto string) int {
 	if author == "" {
 		return 0
 	}
-	out, err := exec.Command("git", "-C", h.root,
-		"rev-list", "--count", "--author", author, "--no-merges", upto).Output()
+	out, err := gitexec.Runner{Dir: h.root}.Output("rev-list", "--count", "--author", author, "--no-merges", upto)
 	if err != nil {
 		return 0
 	}
