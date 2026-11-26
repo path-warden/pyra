@@ -26,7 +26,7 @@
     {
       "severity": "warning",
       "code": "risk-missing-tests",
-      "message": "src/main/java/com/acme/store/Store.java changed without a test (expected one of: src/main/java/com/acme/store/StoreTest.java) in the change",
+      "message": "src/main/java/com/acme/store/Store.java changed without a test (expected one of: src/test/java/com/acme/store/StoreTest.java, src/test/java/com/acme/store/StoreTests.java, src/test/java/com/acme/store/StoreIT.java) in the change",
       "path": "src/main/java/com/acme/store/Store.java"
     },
     {

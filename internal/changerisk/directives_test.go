@@ -46,7 +46,7 @@ func TestMissingTests_ConventionMap(t *testing.T) {
 	}
 	for _, c := range cases {
 		changeSet := set(append([]string{c.file}, c.inDiff...)...)
-		got := missingTestsDirectives([]string{c.file}, changeSet)
+		got := missingTestsDirectives([]string{c.file}, changeSet, nil, func(string) bool { return false })
 		has := len(got) == 1 && got[0].Code == CodeMissingTests
 		if has != c.wantMT {
 			t.Errorf("missingTests(%s, diff=%v) = %v, want %v", c.file, c.inDiff, has, c.wantMT)

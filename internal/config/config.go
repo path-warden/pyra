@@ -46,6 +46,22 @@ func DefaultCodeRoots() []string {
 	return []string{"."}
 }
 
+// TestMapping is one source-to-test convention for change risk's
+// missing-tests directive (OKF-GRGF6NN9NVWE REQ-602). A changed file under From
+// with extension Ext (any extension when Ext is empty) expects a test under To,
+// at the same relative directory, named stem+suffix+Ext for each suffix.
+type TestMapping struct {
+	From     string   `yaml:"from" json:"from"`
+	To       string   `yaml:"to" json:"to"`
+	Suffixes []string `yaml:"suffixes" json:"suffixes"`
+	Ext      string   `yaml:"ext" json:"ext,omitempty"`
+}
+
+// ChangeRisk configures change risk.
+type ChangeRisk struct {
+	TestMapping []TestMapping `yaml:"test_mapping" json:"test_mapping,omitempty"`
+}
+
 // Config is the resolved store configuration.
 type Config struct {
 	RepositoryKey string      `yaml:"repository_key" json:"repository_key"`
@@ -54,6 +70,7 @@ type Config struct {
 	CodeRoots     []string    `yaml:"code_roots" json:"code_roots"`
 	Ticketing     Ticketing   `yaml:"ticketing" json:"ticketing"`
 	Enforcement   Enforcement `yaml:"enforcement" json:"enforcement"`
+	ChangeRisk    ChangeRisk  `yaml:"change_risk" json:"change_risk,omitempty"`
 }
 
 // Default returns the configuration used when no .okf/config.yaml is present.

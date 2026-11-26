@@ -59,6 +59,13 @@ func runRisk(cmd *cobra.Command, args []string) error {
 		return &ExitError{Code: 2, Err: err}
 	}
 	cfg := inputs.Config
+	if bad := changerisk.ValidateTestMapping(cfg.ChangeRisk.TestMapping); len(bad) > 0 {
+		msgs := make([]string, len(bad))
+		for i, iss := range bad {
+			msgs[i] = iss.Message
+		}
+		return &ExitError{Code: 2, Err: fmt.Errorf("%s: %s", changerisk.CodeInvalidTestMapping, strings.Join(msgs, "; "))}
+	}
 	// Load the store best-effort: risk works without Canon (governance simply
 	// yields nothing).
 	var st *store.Store
@@ -73,6 +80,7 @@ func runRisk(cmd *cobra.Command, args []string) error {
 		Baseline:    baseline,
 		Exts:        splitList(extStr),
 		HistoryRepo: historyRepo,
+		TestMapping: cfg.ChangeRisk.TestMapping,
 	})
 	if cannotEvaluate(err) {
 		return &ExitError{Code: 2, Err: err}

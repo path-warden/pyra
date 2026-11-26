@@ -164,3 +164,10 @@ func (r *GitRepo) ObjectCount() int {
 	}
 	return total
 }
+
+// OpenGitRepo wraps an existing fixture repository, such as one a Compat*
+// builder returned, so a test can run git in it or change it.
+func OpenGitRepo(t testing.TB, root string) *GitRepo {
+	t.Helper()
+	return &GitRepo{t: t, Root: root}
+}

@@ -210,6 +210,12 @@ func computeGateWith(storeRoot string, inputs trusted.Resolved, src changegate.S
 	if len(inputs.Unsafe) > 0 { // merging nothing would turn "issues": null into [] (REQ-1601)
 		res = res.Merge(gate.ApplyPolicy(cfg, inputs.Unsafe))
 	}
+	// A malformed change_risk.test_mapping rule blocks the gate whether or not
+	// --risk is given, because the configuration is wrong either way (REQ-603).
+	if bad := changerisk.ValidateTestMapping(cfg.ChangeRisk.TestMapping); len(bad) > 0 {
+		res = res.Merge(gate.ApplyPolicy(cfg, bad))
+	}
+	riskOpts.TestMapping = cfg.ChangeRisk.TestMapping
 	if !on {
 		return res, -1, nil
 	}

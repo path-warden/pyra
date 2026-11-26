@@ -44,9 +44,50 @@ func isTestFile(p string) bool {
 	return false
 }
 
-// testCandidates returns the conventional test-file path(s) for a source file.
-// An empty result means the language demands no separate test file.
+// testCandidates returns the conventional test-file path(s) for a source file
+// under the built-in conventions. An empty result means the language demands no
+// separate test file.
 func testCandidates(p string) []string {
+	return testCandidatesWith(p, nil)
+}
+
+// testCandidatesWith returns the test-file paths expected for p. The first rule
+// that matches p supplies them: the configured rules in order (REQ-602), then
+// the built-in Gradle and Maven layouts (REQ-601), then the same-directory
+// convention of p's language.
+func testCandidatesWith(p string, rules []testRule) []string {
+	for _, set := range [][]testRule{rules, builtinRules} {
+		for _, r := range set {
+			if c, ok := r.candidates(p); ok {
+				return c
+			}
+		}
+	}
+	return sameDirCandidates(p)
+}
+
+// needsTest reports whether a changed file should come with a test: it is not a
+// test itself, and a rule or its language's convention expects one.
+func needsTest(p string, rules []testRule) bool {
+	if isTestFile(p) {
+		return false
+	}
+	for _, set := range [][]testRule{rules, builtinRules} {
+		for _, r := range set {
+			if r.isTest(p) {
+				return false
+			}
+			if _, ok := r.candidates(p); ok {
+				return true
+			}
+		}
+	}
+	return isSourceNeedingTest(p)
+}
+
+// sameDirCandidates is the convention of each language for a test beside its
+// source.
+func sameDirCandidates(p string) []string {
 	dir := path.Dir(p)
 	base := path.Base(p)
 	stem := strings.TrimSuffix(base, ext(p))
@@ -84,7 +125,7 @@ const (
 // whether a repo-relative path exists. Files that need no separate test (test
 // files themselves, in-file-test languages, config) are unknown.
 func TestGap(p string, exists func(string) bool) string {
-	if !isSourceNeedingTest(p) {
+	if !needsTest(p, nil) {
 		return TestGapUnknown
 	}
 	for _, c := range testCandidates(p) {

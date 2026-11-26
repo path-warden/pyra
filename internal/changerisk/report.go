@@ -4,10 +4,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"os"
+	"path/filepath"
 	"sort"
 
 	"github.com/chasedputnam/pyra/internal/canon/model"
 	"github.com/chasedputnam/pyra/internal/codeintel"
+	"github.com/chasedputnam/pyra/internal/config"
 	"github.com/chasedputnam/pyra/internal/gitexec"
 	"github.com/chasedputnam/pyra/internal/gitint"
 	"github.com/chasedputnam/pyra/internal/store"
@@ -28,6 +31,9 @@ type Options struct {
 	// co-change partners, and author experience are read from, while the
 	// change itself is still read from the store (OKF-GRGF6NN9NVWE REQ-503).
 	HistoryRepo string
+	// TestMapping holds the configured source-to-test conventions
+	// (change_risk.test_mapping). A rule that fails validation is not applied.
+	TestMapping []config.TestMapping
 }
 
 func (o Options) withDefaults() Options {
@@ -131,7 +137,12 @@ func Assess(repo, storeRoot string, ch Change, st *store.Store, ops *codeintel.O
 		changeSet[f] = true
 	}
 	var directives []Finding
-	directives = append(directives, missingTestsDirectives(changed, changeSet)...)
+	rules, _ := compileRules(opts.TestMapping)
+	exists := func(rel string) bool {
+		_, err := os.Stat(filepath.Join(repo, filepath.FromSlash(rel)))
+		return err == nil
+	}
+	directives = append(directives, missingTestsDirectives(changed, changeSet, rules, exists)...)
 
 	graph := buildCodeGraph(ops, storeRoot)
 	directives = append(directives, willBreakDirectives(graph, changed, changeSet)...)
