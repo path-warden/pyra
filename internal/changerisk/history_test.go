@@ -170,12 +170,14 @@ func TestHistoryRepoRanksAShallowStore(t *testing.T) {
 
 // TestHistoryRepoRangeUsesCommitIDs: a range named relative to HEAD resolves in
 // the store, so a history repository whose HEAD is elsewhere still reads the
-// same commits.
+// same commits. The history repository needs only the base: the change's own
+// commits are usually not in it.
 func TestHistoryRepoRangeUsesCommitIDs(t *testing.T) {
 	src := historySource(t)
-	store := src.Clone(t)
 	hist := src.Clone(t)
 	hist.Commit("history moved on", map[string]string{"c.go": "package a // later\n"})
+	store := src.Clone(t)
+	store.Commit("the change, which the history repository lacks", map[string]string{"a.go": "package a // change\n"})
 	rep, err := assess(t, store.Root, Change{Mode: ModeRange, Base: "HEAD~1", Head: "HEAD"}, Options{HistoryRepo: hist.Root})
 	if err != nil {
 		t.Fatal(err)

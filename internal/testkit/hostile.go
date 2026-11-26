@@ -154,3 +154,56 @@ func (h *HostileRepo) Reset() {
 		_ = os.Remove(filepath.Join(h.markers, e.Name()))
 	}
 }
+
+// Markers records which hostile commands ran.
+type Markers struct{ dir string }
+
+// Triggered returns the vectors whose command ran, sorted.
+func (m *Markers) Triggered() []string {
+	entries, _ := os.ReadDir(m.dir)
+	var out []string
+	for _, e := range entries {
+		out = append(out, e.Name())
+	}
+	sort.Strings(out)
+	return out
+}
+
+// ArmHostile configures r as an attacker who can write its .git/config and its
+// working tree would: a file-system monitor, an external diff driver, and a
+// textconv and clean filter applied to every file through .gitattributes. Each
+// creates a marker when it runs. A pipeline test runs Pyra on r and asserts
+// that no marker appears.
+func ArmHostile(t testing.TB, r *GitRepo) *Markers {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("hostile git commands are shell scripts")
+	}
+	m := &Markers{dir: t.TempDir()}
+	scripts := t.TempDir()
+	script := func(vector, body string) string {
+		p := filepath.Join(scripts, vector)
+		if err := os.WriteFile(p, []byte("#!/bin/sh\ntouch '"+filepath.Join(m.dir, vector)+"'\n"+body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	for _, kv := range [][2]string{
+		{"core.fsmonitor", script("fsmonitor", "exit 1\n")},
+		{"diff.external", script("external-diff", "exit 0\n")},
+		{"diff.hostile.textconv", script("textconv", "cat \"$1\"\n")},
+		{"filter.hostile.clean", script("clean-filter", "cat\n")},
+	} {
+		r.Git("config", kv[0], kv[1])
+	}
+	r.Write(map[string]string{".gitattributes": "* diff=hostile filter=hostile\n"})
+	return m
+}
+
+// Reset removes every marker, so the next check sees only new runs.
+func (m *Markers) Reset() {
+	entries, _ := os.ReadDir(m.dir)
+	for _, e := range entries {
+		_ = os.Remove(filepath.Join(m.dir, e.Name()))
+	}
+}
