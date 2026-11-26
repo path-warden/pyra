@@ -187,11 +187,28 @@ pyra doctor --root .
 Use `--json` on query and lifecycle commands for automation. Query results include stable evidence locations and provenance rather than uncited prose.
 
 ```bash
-pyra intel update --root .       # incremental refresh
+pyra intel update --root .       # rebuild the snapshot
+pyra intel update path/to/file --root .   # re-index only these paths
 pyra intel augment path/to/file --root .
 pyra intel watch --root .        # bounded, debounced watcher
 pyra intel reindex --root .      # full rebuild
 ```
+
+### Index snapshots
+
+A pipeline that indexes a large repository on every run can build the index once and hand it to
+later runs. `pyra intel snapshot export` writes the snapshot and its manifest to a directory:
+
+```bash
+pyra intel snapshot export --out snapshot/ --root .
+```
+
+The manifest records the commit the index was built from, the segment's SHA-256, and the tool
+version. Export refuses with exit status 2 when no index exists, when the index uses the legacy
+schema, when it was built from uncommitted changes (its revision ends in `-dirty-…`), or when
+`--out` exists and is not an empty directory. `--out` is an output you name, so export runs under
+`--read-only`. A snapshot holds each indexed file's source up to 1 MiB, so treat it as you treat
+the repository.
 
 `pyra intel delete` and `pyra intel uninstall` preview their changes by default. Pass `--apply` only after reviewing the plan. Neither command removes Canon.
 

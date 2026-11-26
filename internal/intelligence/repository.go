@@ -630,3 +630,9 @@ func (r *RepositoryBackend) Watch(ctx context.Context, debounce time.Duration) e
 		}
 	}
 }
+
+// ExportSnapshot writes the verified index snapshot to out (OKF-GRGF6NN9NVWE
+// REQ-1001). See indexing.Store.Export for what it refuses.
+func (r *RepositoryBackend) ExportSnapshot(ctx context.Context, out string) (indexing.Manifest, error) {
+	return r.store.Export(ctx, out)
+}

@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -166,34 +165,11 @@ func (s *Store) Read(ctx context.Context) (Snapshot, error) {
 		return Snapshot{}, ctx.Err()
 	default:
 	}
-	b, e := os.ReadFile(filepath.Join(s.Dir, "manifest.json"))
+	v, e := readSnapshotDir(s.Dir)
 	if e != nil {
 		return Snapshot{}, e
 	}
-	var m Manifest
-	if e = json.Unmarshal(b, &m); e != nil {
-		return Snapshot{}, errors.Join(errors.New("corrupt manifest"), e)
-	}
-	if (m.Schema != SchemaVersion && m.Schema != LegacySchemaVersion) || len(m.Segments) != 1 {
-		return Snapshot{}, errors.New("unsupported snapshot schema")
-	}
-	seg := m.Segments[0]
-	d, e := os.ReadFile(filepath.Join(s.Dir, seg.Name))
-	if e != nil {
-		return Snapshot{}, e
-	}
-	if checksum(d) != seg.Checksum || checksum(d) != m.Checksum {
-		return Snapshot{}, errors.New("snapshot checksum mismatch")
-	}
-	var snap Snapshot
-	if e = json.Unmarshal(d, &snap); e != nil {
-		return Snapshot{}, e
-	}
-	if snap.Schema != m.Schema {
-		return Snapshot{}, errors.New("unsupported snapshot schema")
-	}
-	snap.Legacy = snap.Schema == LegacySchemaVersion
-	return snap, nil
+	return v.Snapshot, nil
 }
 func (s *Store) Remove() error { s.mu.Lock(); defer s.mu.Unlock(); return statepath.RemoveAll(s.Dir) }
 
