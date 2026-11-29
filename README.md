@@ -359,7 +359,7 @@ pyra serve . --mcp --context-manifest
 - A file is a source when an item, its evidence, or a symbol ID cites it. A directory target and a workspace member's root are not files, so they are not listed. The list is built before the response budget sheds entries, so it also names the files of entries that `_meta.omitted` counts.
 - A tool that answers from the index gives each file the index's revision and the SHA-256 of the content it indexed. The five tools above, and a refactoring patch, analyze the working tree instead, so their files get the working tree's revision and each file's current SHA-256. A revision that ends in `-dirty-…` means the tree had uncommitted changes.
 - A `repo=all` result lists files from several workspace members and names each file's member in `repository`.
-- `get_context` and `get_health` return a result without `_meta`, so with the flag they gain a top-level `sources` list. In the Canon context pack, a Canon artifact is a source of kind `canon` with its `artifact_id`, and a Reference document is of kind `reference`. Both carry the working tree's revision when the server loaded the store, and the SHA-256 of the bytes it loaded.
+- `get_context`, `get_health`, and `get_dead_code` return a result without `_meta`, so with the flag they gain a top-level `sources` list. In the Canon context pack, a Canon artifact is a source of kind `canon` with its `artifact_id`, and a Reference document is of kind `reference`. Both carry the working tree's revision when the server loaded the store, and the SHA-256 of the bytes it loaded.
 
 Without the flag, every result is unchanged.
 

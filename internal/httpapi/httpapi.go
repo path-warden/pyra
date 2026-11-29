@@ -328,6 +328,14 @@ func (a *api) mcp(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			out = res
+			if a.cfg.ContextManifest {
+				src, err := intelligence.ResultSources(r.Context(), a.cfg.Root, res)
+				if err != nil {
+					writeRPCError(w, req.ID, -32603, err.Error())
+					return
+				}
+				out = intelligence.SourcedResult{QueryResult: res, Sources: src}
+			}
 		}
 		data, err := json.Marshal(out)
 		if err != nil {
