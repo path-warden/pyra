@@ -4,12 +4,16 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/chasedputnam/pyra/internal/intelligence"
+	"github.com/chasedputnam/pyra/internal/statepath"
 	"github.com/chasedputnam/pyra/internal/workspace"
 )
 
@@ -123,5 +127,47 @@ func TestWorkspaceContextManifest(t *testing.T) {
 	check(live)
 	if live.SHA256 == indexed.SHA256 || live.Revision == indexed.Revision {
 		t.Errorf("blast radius source %+v still matches the index %+v", live, indexed)
+	}
+}
+
+// TestWorkspaceMaxIndexAge (OKF-GRGF6NN9NVWE REQ-1102): a repo=<member> call
+// checks that member's index and a repo=all call every member's, and a
+// refusal names the member.
+func TestWorkspaceMaxIndexAge(t *testing.T) {
+	root := contractWorkspace(t, workspace.WorkspaceRules{})
+	for _, r := range loadManifest(t, root).Repositories {
+		repo, err := newIntelRepository(r.Path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := repo.Refresh(context.Background(), intelligence.RefreshRequest{Full: true}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old := time.Now().Add(-2 * time.Hour)
+	if err := os.Chtimes(statepath.Intelligence(filepath.Join(root, "web"), "manifest.json"), old, old); err != nil {
+		t.Fatal(err)
+	}
+	open := func(r string) (intelligence.Repository, error) { return newIntelRepository(r) }
+	search, _ := intelligence.ToolSpecByName("search_codebase")
+	arch, _ := intelligence.ToolSpecByName("get_architecture")
+	for _, c := range []struct {
+		spec    intelligence.ToolSpec
+		args    map[string]any
+		limit   int64
+		refused bool
+	}{
+		{search, map[string]any{"repo": "web", "query": "run"}, 3600, true},
+		{search, map[string]any{"repo": "api", "query": "main"}, 3600, false},
+		{search, map[string]any{"repo": "all", "query": "e"}, 3600, true},
+		{arch, map[string]any{"repo": "all"}, 3600, true},
+		{search, map[string]any{"repo": "all", "query": "e"}, 0, false},
+	} {
+		_, handled, err := workspace.CallToolWith(context.Background(), root, c.spec, c.args, open, intelligence.CallOptions{MaxIndexAge: c.limit})
+		var refusal *intelligence.IndexTooOldError
+		got := errors.As(err, &refusal)
+		if !handled || got != c.refused || (got && !strings.HasPrefix(refusal.Message, "member web: ")) || (!c.refused && err != nil) {
+			t.Errorf("%s %v limit %d: handled=%v err=%v, want refused=%v naming member web", c.spec.Name, c.args, c.limit, handled, err, c.refused)
+		}
 	}
 }

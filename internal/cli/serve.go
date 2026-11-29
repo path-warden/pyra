@@ -32,6 +32,7 @@ func init() {
 	serveCmd.Flags().String("auth-token-env", "", "Environment variable containing the HTTP bearer token")
 	serveCmd.Flags().String("tools", "", "Intelligence tool profile: default, lean, or all (overrides mcp.tools.profile)")
 	serveCmd.Flags().Bool("context-manifest", false, contextManifestUsage)
+	serveCmd.Flags().Int64("max-index-age", 0, maxIndexAgeUsage)
 	mcpCmd := &cobra.Command{
 		Use:   "mcp <bundle>",
 		Short: "Serve an OKF bundle via MCP stdio",
@@ -49,13 +50,21 @@ func init() {
 	mcpCmd.Flags().String("auth-token-env", "", "Environment variable containing the HTTP bearer token")
 	mcpCmd.Flags().String("tools", "", "Intelligence tool profile: default, lean, or all (overrides mcp.tools.profile)")
 	mcpCmd.Flags().Bool("context-manifest", false, contextManifestUsage)
+	mcpCmd.Flags().Int64("max-index-age", 0, maxIndexAgeUsage)
 }
 
-const contextManifestUsage = "List each source of an intelligence or Canon context result, with its revision and SHA-256"
+const (
+	contextManifestUsage = "List each source of an intelligence or Canon context result, with its revision and SHA-256"
+	maxIndexAgeUsage     = "Refuse intelligence tool calls with index_too_old unless the index matches the working tree and is at most `SECONDS` old (0: no limit)"
+)
 
 func runServe(cmd *cobra.Command, args []string) error {
 	httpMode, _ := cmd.Flags().GetBool("http")
 	contextManifest, _ := cmd.Flags().GetBool("context-manifest")
+	maxIndexAge, _ := cmd.Flags().GetInt64("max-index-age")
+	if maxIndexAge < 0 {
+		return &ExitError{Code: 2, Err: fmt.Errorf("--max-index-age must be 0 or more seconds, got %d", maxIndexAge)}
+	}
 	if httpMode {
 		listen, _ := cmd.Flags().GetString("listen")
 		envName, _ := cmd.Flags().GetString("auth-token-env")
@@ -72,7 +81,7 @@ func runServe(cmd *cobra.Command, args []string) error {
 		if err != nil {
 			return err
 		}
-		server, err := httpapi.NewServer(httpapi.Config{Repository: repo, Root: args[0], Addr: listen, AuthToken: token, TLSCertFile: cert, TLSKeyFile: key, OpenRepository: func(root string) (intelligence.Repository, error) { return newIntelRepository(root) }, ContextManifest: contextManifest})
+		server, err := httpapi.NewServer(httpapi.Config{Repository: repo, Root: args[0], Addr: listen, AuthToken: token, TLSCertFile: cert, TLSKeyFile: key, OpenRepository: func(root string) (intelligence.Repository, error) { return newIntelRepository(root) }, ContextManifest: contextManifest, MaxIndexAge: maxIndexAge})
 		if err != nil {
 			return err
 		}
@@ -89,7 +98,7 @@ func runServe(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("only MCP transport is supported")
 	}
 
-	server, err := newStdioServerWith(mcp.ServerOptions{BundleDir: bundleDir, Name: name, MaxResultChars: maxResultChars, ToolProfile: tools, ContextManifest: contextManifest})
+	server, err := newStdioServerWith(mcp.ServerOptions{BundleDir: bundleDir, Name: name, MaxResultChars: maxResultChars, ToolProfile: tools, ContextManifest: contextManifest, MaxIndexAge: maxIndexAge})
 	if err != nil {
 		color.Red("Error: %s", err.Error())
 		return err

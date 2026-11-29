@@ -49,6 +49,11 @@ type ServerOptions struct {
 	// source they drew from (`pyra serve --context-manifest`,
 	// OKF-GRGF6NN9NVWE REQ-1101).
 	ContextManifest bool
+	// MaxIndexAge, when positive, refuses every intelligence tool call with
+	// an index_too_old error result unless the index matches the working tree
+	// and is at most this many seconds old (`pyra serve --max-index-age`,
+	// REQ-1102).
+	MaxIndexAge int64
 }
 
 // Server is an MCP server for OKF bundles.
@@ -81,6 +86,8 @@ type Server struct {
 	// report; it is set only with contextManifest.
 	contextManifest bool
 	canonRevision   string
+	// maxIndexAge is ServerOptions.MaxIndexAge.
+	maxIndexAge int64
 }
 
 // NewServer creates a new MCP server.
@@ -110,6 +117,7 @@ func NewServer(opts ServerOptions) (*Server, error) {
 		repository:      opts.Repository,
 		openRepository:  opts.OpenRepository,
 		contextManifest: opts.ContextManifest,
+		maxIndexAge:     opts.MaxIndexAge,
 	}
 	if s.openRepository == nil {
 		s.openRepository = func(root string) (intelligence.Repository, error) { return intelligence.NewRepository(root) }

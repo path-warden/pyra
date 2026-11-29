@@ -72,3 +72,30 @@ func TestServeContextManifestFlag(t *testing.T) {
 		}
 	}
 }
+
+// TestServeMaxIndexAgeFlag (OKF-GRGF6NN9NVWE REQ-1102): `serve` and `serve
+// mcp` take --max-index-age, 0 by default, and the stdio server built with a
+// limit refuses a call on a repository that has no index.
+func TestServeMaxIndexAgeFlag(t *testing.T) {
+	for _, args := range [][]string{{"serve"}, {"serve", "mcp"}} {
+		cmd, _, err := rootCmd.Find(args)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if f := cmd.Flags().Lookup("max-index-age"); f == nil || f.DefValue != "0" {
+			t.Errorf("pyra %v: --max-index-age = %+v, want a flag that defaults to 0", args, f)
+		}
+	}
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "a.go"), []byte("package a\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	server, err := newStdioServerWith(mcp.ServerOptions{BundleDir: root, ToolProfile: "all", MaxIndexAge: 60})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = server.Close() }()
+	if _, err := server.CallTool(context.Background(), "search_codebase", map[string]any{"query": "a"}); err == nil || !strings.Contains(err.Error(), intelligence.CodeIndexTooOld) {
+		t.Errorf("a call with no index under a limit: err = %v, want %s", err, intelligence.CodeIndexTooOld)
+	}
+}

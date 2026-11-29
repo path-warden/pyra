@@ -37,6 +37,10 @@ type SourceRef struct {
 type CallOptions struct {
 	// Sources fills ToolMeta.Sources (`pyra serve --context-manifest`).
 	Sources bool
+	// MaxIndexAge, when positive, refuses the call with an
+	// *IndexTooOldError unless the index is current and at most this many
+	// seconds old (`pyra serve --max-index-age`, REQ-1102).
+	MaxIndexAge int64
 }
 
 // SourcedResult is a query result that has no _meta envelope, followed by its

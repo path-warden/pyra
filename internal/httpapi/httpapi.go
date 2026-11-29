@@ -41,6 +41,11 @@ type Config struct {
 	// _meta.sources (`pyra serve --context-manifest`, OKF-GRGF6NN9NVWE
 	// REQ-1101).
 	ContextManifest bool
+	// MaxIndexAge, when positive, refuses each tool call with an
+	// index_too_old error result unless the index matches the working tree
+	// and is at most this many seconds old (`pyra serve --max-index-age`,
+	// REQ-1102).
+	MaxIndexAge int64
 }
 
 type Server struct {
@@ -249,6 +254,22 @@ func writeRPCError(w http.ResponseWriter, id json.RawMessage, code int, message 
 	})
 }
 
+// writeIndexTooOld answers a tools/call that --max-index-age refused with a
+// tool error result whose text is the refusal's JSON body, as the stdio face
+// does (OKF-GRGF6NN9NVWE REQ-1102). It reports whether err was such a refusal.
+func writeIndexTooOld(w http.ResponseWriter, id json.RawMessage, err error) bool {
+	var e *intelligence.IndexTooOldError
+	if !errors.As(err, &e) {
+		return false
+	}
+	body, merr := json.MarshalIndent(e.Body(), "", "  ")
+	if merr != nil {
+		return false
+	}
+	writeRPCResult(w, id, map[string]any{"content": []any{map[string]any{"type": "text", "text": string(body)}}, "isError": true})
+	return true
+}
+
 func (a *api) mcp(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -302,10 +323,13 @@ func (a *api) mcp(w http.ResponseWriter, r *http.Request) {
 				writeRPCError(w, req.ID, -32602, "plan_id is served by the stdio MCP server (pyra serve --mcp); the HTTP face lists deletion proposals only")
 				return
 			}
-			opts := intelligence.CallOptions{Sources: a.cfg.ContextManifest}
+			opts := intelligence.CallOptions{Sources: a.cfg.ContextManifest, MaxIndexAge: a.cfg.MaxIndexAge}
 			env, handled, err := workspace.CallToolWith(r.Context(), a.cfg.Root, spec, args, a.opener(), opts)
 			if !handled {
 				env, err = intelligence.CallToolWith(r.Context(), a.cfg.Repository, a.cfg.Root, spec, args, opts)
+			}
+			if writeIndexTooOld(w, req.ID, err) {
+				return
 			}
 			if err != nil {
 				writeRPCError(w, req.ID, -32603, err.Error())
@@ -313,6 +337,9 @@ func (a *api) mcp(w http.ResponseWriter, r *http.Request) {
 			}
 			out = env
 		} else {
+			if writeIndexTooOld(w, req.ID, intelligence.CheckIndexAge(r.Context(), a.cfg.Repository, a.cfg.Root, a.cfg.MaxIndexAge)) {
+				return
+			}
 			text, _ := args["text"].(string)
 			if text == "" {
 				text, _ = args["query"].(string)

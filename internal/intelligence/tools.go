@@ -3,7 +3,6 @@ package intelligence
 import (
 	"context"
 	"encoding/json"
-	"os"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -11,7 +10,6 @@ import (
 	"time"
 
 	"github.com/chasedputnam/pyra/internal/gitexec"
-	"github.com/chasedputnam/pyra/internal/statepath"
 )
 
 // Tool parameter types.
@@ -401,6 +399,11 @@ func CallTool(ctx context.Context, repo Repository, root string, spec ToolSpec, 
 // CallToolWith is CallTool with the server's call options.
 func CallToolWith(ctx context.Context, repo Repository, root string, spec ToolSpec, args map[string]any, opts CallOptions) (ToolEnvelope, error) {
 	started := time.Now()
+	// --max-index-age refuses the call before the tool runs (REQ-1102).
+	fresh, err := checkIndexAge(ctx, repo, root, opts.MaxIndexAge)
+	if err != nil {
+		return ToolEnvelope{}, err
+	}
 	req, ignored := spec.Request(args)
 	// offset windows the result lists; the backend is asked for offset+limit.
 	offset, window := 0, 0
@@ -430,16 +433,11 @@ func CallToolWith(ctx context.Context, repo Repository, root string, spec ToolSp
 	if res.Provenance.Source == SourceLegacySnapshot {
 		meta.EvidenceBasis = BasisLegacySnapshot
 	}
-	if st, err := repo.Status(ctx, StatusRequest{Operation: OperationStatus}); err == nil && st.Available {
-		meta.IndexedRevision = st.Revision
-		meta.Stale = st.Freshness == FreshnessStale
+	// The check already read the freshness; without it, read it now.
+	if opts.MaxIndexAge <= 0 {
+		fresh, _ = indexFreshness(ctx, repo, root)
 	}
-	meta.LiveHead = liveHead(root)
-	if fi, err := os.Stat(statepath.Intelligence(root, "manifest.json")); err == nil {
-		if age := int64(time.Since(fi.ModTime()).Seconds()); age > 0 {
-			meta.IndexAgeSeconds = age
-		}
-	}
+	meta.IndexedRevision, meta.LiveHead, meta.Stale, meta.IndexAgeSeconds = fresh.IndexedRevision, fresh.LiveHead, fresh.Stale, fresh.IndexAgeSeconds
 	if opts.Sources {
 		if meta.Sources, err = ResultSources(ctx, root, res); err != nil {
 			return ToolEnvelope{}, err

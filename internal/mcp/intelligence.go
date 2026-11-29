@@ -51,13 +51,19 @@ func (s *Server) intelligenceSpecs() []intelligence.ToolSpec {
 func (s *Server) handleIntelligenceTool(ctx context.Context, spec intelligence.ToolSpec, args map[string]any) (*mcp.CallToolResult, error) {
 	if spec.Name == "generate_refactoring_code" {
 		if id, _ := args["plan_id"].(string); strings.TrimSpace(id) != "" {
+			if refused := s.refuseOldIndex(ctx); refused != nil {
+				return refused, nil
+			}
 			return s.handleRefactoringPatch(spec, args, strings.TrimSpace(id))
 		}
 	}
-	opts := intelligence.CallOptions{Sources: s.contextManifest}
+	opts := intelligence.CallOptions{Sources: s.contextManifest, MaxIndexAge: s.maxIndexAge}
 	env, handled, err := workspace.CallToolWith(ctx, s.bundleDir, spec, args, s.openRepository, opts)
 	if !handled {
 		env, err = intelligence.CallToolWith(ctx, s.repository, s.bundleDir, spec, args, opts)
+	}
+	if refused, ok := indexTooOld(err); ok {
+		return refused, nil
 	}
 	if err != nil {
 		return nil, err

@@ -991,9 +991,20 @@ func treeDigest(t *testing.T, root string) string {
 }
 
 // mcpOneCall starts an MCP stdio server, initializes it, calls one tool, and
-// checks that the server answered and then exited cleanly when its input
-// closed.
+// checks that the server answered successfully and then exited cleanly when
+// its input closed.
 func mcpOneCall(t *testing.T, env, args []string, tool string, arguments map[string]any) string {
+	t.Helper()
+	out := mcpCall(t, env, args, tool, arguments)
+	if strings.Contains(out, `"isError":true`) {
+		t.Fatalf("no successful answer to %s:\n%s", tool, out)
+	}
+	return out
+}
+
+// mcpCall is mcpOneCall without the check that the answer is not an error
+// result. It returns the server's output.
+func mcpCall(t *testing.T, env, args []string, tool string, arguments map[string]any) string {
 	t.Helper()
 	cmd := exec.Command(testBinaryPath, args...)
 	cmd.Env = env
@@ -1034,10 +1045,48 @@ func mcpOneCall(t *testing.T, env, args []string, tool string, arguments map[str
 		_ = cmd.Process.Kill()
 		t.Fatalf("pyra %v did not exit after its input closed", args)
 	}
-	if !strings.Contains(stdout.String(), `"id":2`) || strings.Contains(stdout.String(), `"isError":true`) {
-		t.Fatalf("no successful answer to %s:\n%s\nstderr:\n%s", tool, stdout.String(), stderr.String())
+	if !strings.Contains(stdout.String(), `"id":2`) {
+		t.Fatalf("no answer to %s:\n%s\nstderr:\n%s", tool, stdout.String(), stderr.String())
 	}
 	return stdout.String()
+}
+
+// TestMaxIndexAgeThroughTheCLI (OKF-GRGF6NN9NVWE REQ-1102): `pyra serve
+// --max-index-age` answers while the index is current and refuses with
+// index_too_old once it is older than the limit; a negative limit exits 2.
+func TestMaxIndexAgeThroughTheCLI(t *testing.T) {
+	testkit.HermeticGit(t)
+	root := testkit.CompatGoRepo(t)
+	state := t.TempDir()
+	env := append(os.Environ(), "PYRA_STATE_DIR="+state)
+	cmd := exec.Command(testBinaryPath, "intel", "init", "--root", root)
+	cmd.Env = env
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("intel init: %v\n%s", err, out)
+	}
+	args := []string{"serve", root, "--max-index-age", "3600"}
+	mcpOneCall(t, env, args, "search_codebase", map[string]any{"query": "Put"})
+
+	manifests, _ := filepath.Glob(filepath.Join(state, "*", "intelligence", "manifest.json"))
+	if len(manifests) != 1 {
+		t.Fatalf("manifests under PYRA_STATE_DIR: %v", manifests)
+	}
+	old := time.Now().Add(-2 * time.Hour)
+	if err := os.Chtimes(manifests[0], old, old); err != nil {
+		t.Fatal(err)
+	}
+	if out := mcpCall(t, env, args, "search_codebase", map[string]any{"query": "Put"}); !strings.Contains(out, `"isError":true`) || !strings.Contains(out, `index_too_old`) {
+		t.Errorf("an old index was not refused:\n%s", out)
+	}
+	mcpOneCall(t, env, []string{"serve", root}, "search_codebase", map[string]any{"query": "Put"})
+
+	cmd = exec.Command(testBinaryPath, "serve", root, "--max-index-age", "-1")
+	cmd.Env = env
+	out, err := cmd.CombinedOutput()
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 2 || !strings.Contains(string(out), "--max-index-age must be 0 or more") {
+		t.Errorf("--max-index-age -1: err = %v, want exit status 2\n%s", err, out)
+	}
 }
 
 // TestContextManifestThroughTheCLI (OKF-GRGF6NN9NVWE REQ-1101, REQ-1104):

@@ -363,6 +363,25 @@ pyra serve . --mcp --context-manifest
 
 Without the flag, every result is unchanged.
 
+#### Index age limit
+
+With `--max-index-age SECONDS`, the server refuses every intelligence tool call, before the tool runs, while the index cannot be trusted to describe the working tree. This works on stdio and on the HTTP `/mcp` face:
+
+```bash
+pyra serve . --mcp --max-index-age 3600
+```
+
+A call is refused when there is no index, when the index was built from another revision than the working tree (`_meta.stale`), or when the index is more than `SECONDS` old. The age is the time since the index was last published, by `intel init`, `intel update`, or `intel snapshot import`. The refusal is an MCP error result with code `index_too_old`, and its `_meta` reports the index's freshness:
+
+```json
+{
+  "error": {"code": "index_too_old", "message": "the index is 4000 seconds old, more than --max-index-age 3600; run `pyra intel update`", "max_index_age_seconds": 3600},
+  "_meta": {"indexed_revision": "750df12934d8e702586757dd3ef130adca703234", "live_head": "750df12934d8e702586757dd3ef130adca703234", "stale": false, "index_age_seconds": 4000}
+}
+```
+
+The limit covers every intelligence tool, including the five above that analyze the working tree instead of reading the index, and `get_context`, `get_health`, and `get_dead_code`. A server under the limit therefore answers only while its index is current. A `repo=<member>` call checks that member's index, and a `repo=all` call checks every member's. After `intel snapshot import`, the index records the snapshot's commit, so calls are refused until `pyra intel update` brings it to the working tree. `0`, the default, sets no limit. A negative value exits with status 2.
+
 #### Tool profiles
 
 Tool profiles choose which intelligence tools the stdio MCP server registers:
@@ -964,7 +983,7 @@ Context hooks never block, deny, or rewrite a tool call. Claude Code and Codex r
 | Command | Purpose |
 |---|---|
 | `pyra rebuild [store]` | Regenerate derived indexes (full-text search + relationship graph) from the Markdown source of truth. |
-| `pyra serve <store>` | Serve authority and repository intelligence. Stdio MCP is the default (`--mcp`); `--tools` selects the intelligence [tool profile](#tool-profiles), `--max-result-chars` sets the [response budget](#change-risk-blast-radius-and-graph-queries), and `--context-manifest` lists each result's [sources](#context-manifest). HTTP uses `--http`, `--listen`, and required `--auth-token-env`; non-loopback HTTP additionally requires `--tls-cert` and `--tls-key`. |
+| `pyra serve <store>` | Serve authority and repository intelligence. Stdio MCP is the default (`--mcp`); `--tools` selects the intelligence [tool profile](#tool-profiles), `--max-result-chars` sets the [response budget](#change-risk-blast-radius-and-graph-queries), and `--context-manifest` lists each result's [sources](#context-manifest), and `--max-index-age` refuses calls while the [index is stale or too old](#index-age-limit). HTTP uses `--http`, `--listen`, and required `--auth-token-env`; non-loopback HTTP additionally requires `--tls-cert` and `--tls-key`. |
 | `pyra export [store]` | Export Reference knowledge for scale-out (documents/graph). |
 | `pyra demo` | Run an offline demo with a bundled example. |
 
