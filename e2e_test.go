@@ -1051,6 +1051,26 @@ func mcpCall(t *testing.T, env, args []string, tool string, arguments map[string
 	return stdout.String()
 }
 
+// TestUntrustedCanonThroughTheCLI (OKF-GRGF6NN9NVWE REQ-1103, REQ-1104):
+// `pyra serve --untrusted-canon` labels a Canon artifact trust "repository",
+// and `pyra serve` without it does not.
+func TestUntrustedCanonThroughTheCLI(t *testing.T) {
+	testkit.HermeticGit(t)
+	root := testkit.CompatGoRepo(t)
+	env := append(os.Environ(), "PYRA_STATE_DIR="+t.TempDir())
+	for _, untrusted := range []bool{false, true} {
+		args := []string{"serve", root}
+		if untrusted {
+			args = append(args, "--untrusted-canon")
+		}
+		// The tool result is a JSON string inside the JSON-RPC answer.
+		out := mcpOneCall(t, env, args, "get_artifact", map[string]any{"id": "OKF-0000000C0G01"})
+		if got := strings.Contains(out, `\"trust\": \"repository\"`); got != untrusted {
+			t.Errorf("%v: artifact labeled = %v, want %v\n%s", args, got, untrusted, out)
+		}
+	}
+}
+
 // TestMaxIndexAgeThroughTheCLI (OKF-GRGF6NN9NVWE REQ-1102): `pyra serve
 // --max-index-age` answers while the index is current and refuses with
 // index_too_old once it is older than the limit; a negative limit exits 2.

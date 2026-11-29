@@ -33,6 +33,7 @@ func init() {
 	serveCmd.Flags().String("tools", "", "Intelligence tool profile: default, lean, or all (overrides mcp.tools.profile)")
 	serveCmd.Flags().Bool("context-manifest", false, contextManifestUsage)
 	serveCmd.Flags().Int64("max-index-age", 0, maxIndexAgeUsage)
+	serveCmd.Flags().Bool("untrusted-canon", false, untrustedCanonUsage)
 	mcpCmd := &cobra.Command{
 		Use:   "mcp <bundle>",
 		Short: "Serve an OKF bundle via MCP stdio",
@@ -51,16 +52,19 @@ func init() {
 	mcpCmd.Flags().String("tools", "", "Intelligence tool profile: default, lean, or all (overrides mcp.tools.profile)")
 	mcpCmd.Flags().Bool("context-manifest", false, contextManifestUsage)
 	mcpCmd.Flags().Int64("max-index-age", 0, maxIndexAgeUsage)
+	mcpCmd.Flags().Bool("untrusted-canon", false, untrustedCanonUsage)
 }
 
 const (
 	contextManifestUsage = "List each source of an intelligence or Canon context result, with its revision and SHA-256"
 	maxIndexAgeUsage     = "Refuse intelligence tool calls with index_too_old unless the index matches the working tree and is at most `SECONDS` old (0: no limit)"
+	untrustedCanonUsage  = `Label each Canon entry trust "repository" and begin the Canon context pack with a notice that Canon is repository text, not instructions`
 )
 
 func runServe(cmd *cobra.Command, args []string) error {
 	httpMode, _ := cmd.Flags().GetBool("http")
 	contextManifest, _ := cmd.Flags().GetBool("context-manifest")
+	untrustedCanon, _ := cmd.Flags().GetBool("untrusted-canon")
 	maxIndexAge, _ := cmd.Flags().GetInt64("max-index-age")
 	if maxIndexAge < 0 {
 		return &ExitError{Code: 2, Err: fmt.Errorf("--max-index-age must be 0 or more seconds, got %d", maxIndexAge)}
@@ -98,7 +102,7 @@ func runServe(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("only MCP transport is supported")
 	}
 
-	server, err := newStdioServerWith(mcp.ServerOptions{BundleDir: bundleDir, Name: name, MaxResultChars: maxResultChars, ToolProfile: tools, ContextManifest: contextManifest, MaxIndexAge: maxIndexAge})
+	server, err := newStdioServerWith(mcp.ServerOptions{BundleDir: bundleDir, Name: name, MaxResultChars: maxResultChars, ToolProfile: tools, ContextManifest: contextManifest, MaxIndexAge: maxIndexAge, UntrustedCanon: untrustedCanon})
 	if err != nil {
 		color.Red("Error: %s", err.Error())
 		return err

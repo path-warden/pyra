@@ -54,6 +54,10 @@ type ServerOptions struct {
 	// and is at most this many seconds old (`pyra serve --max-index-age`,
 	// REQ-1102).
 	MaxIndexAge int64
+	// UntrustedCanon labels every Canon entry a Canon tool returns with
+	// trust "repository" and begins the Canon context pack with a fixed
+	// notice (`pyra serve --untrusted-canon`, REQ-1103).
+	UntrustedCanon bool
 }
 
 // Server is an MCP server for OKF bundles.
@@ -88,6 +92,8 @@ type Server struct {
 	canonRevision   string
 	// maxIndexAge is ServerOptions.MaxIndexAge.
 	maxIndexAge int64
+	// untrustedCanon is ServerOptions.UntrustedCanon.
+	untrustedCanon bool
 }
 
 // NewServer creates a new MCP server.
@@ -118,6 +124,7 @@ func NewServer(opts ServerOptions) (*Server, error) {
 		openRepository:  opts.OpenRepository,
 		contextManifest: opts.ContextManifest,
 		maxIndexAge:     opts.MaxIndexAge,
+		untrustedCanon:  opts.UntrustedCanon,
 	}
 	if s.openRepository == nil {
 		s.openRepository = func(root string) (intelligence.Repository, error) { return intelligence.NewRepository(root) }
