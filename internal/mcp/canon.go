@@ -9,6 +9,7 @@ import (
 
 	"github.com/chasedputnam/pyra/internal/canon/artifacts"
 	"github.com/chasedputnam/pyra/internal/compress"
+	"github.com/chasedputnam/pyra/internal/intelligence"
 	"github.com/chasedputnam/pyra/internal/retrieval"
 	"github.com/chasedputnam/pyra/internal/store"
 )
@@ -46,7 +47,7 @@ func (s *Server) handleGetArtifact(_ context.Context, request mcp.CallToolReques
 	}
 	item := s.store.ByID(id)
 	if item != nil && item.Tier == store.TierCanon {
-		return s.jsonResult(map[string]any{
+		return s.jsonResult(s.labelCanon(map[string]any{
 			"id":            item.ID,
 			"title":         item.Title,
 			"type":          item.Type,
@@ -57,16 +58,16 @@ func (s *Server) handleGetArtifact(_ context.Context, request mcp.CallToolReques
 			"citation":      map[string]string{"id": item.ID, "path": item.Path, "type": item.Type, "status": item.Status},
 			"authoritative": true,
 			"derived":       false,
-		})
+		}))
 	}
 	// Attempt cross-module resolution via ancestor store walk.
 	if path, ok := store.ResolveAncestor(s.store.Root, id); ok {
-		return s.jsonResult(map[string]any{
+		return s.jsonResult(s.labelCanon(map[string]any{
 			"id":           id,
 			"path":         path,
 			"cross_module": true,
 			"note":         "Artifact resolved from an ancestor store. Use `pyra gate --recursive` to validate cross-module relationships.",
-		})
+		}))
 	}
 	return mcp.NewToolResultText(`{"error":"canon artifact not found: ` + jsonEscape(id) + `"}`), nil
 }
@@ -87,10 +88,10 @@ func (s *Server) handleFindDecisions(_ context.Context, request mcp.CallToolRequ
 		if h.Item.Tier != store.TierCanon || h.Item.Type != artifacts.TypeDecision {
 			continue
 		}
-		decisions = append(decisions, map[string]any{
+		decisions = append(decisions, s.labelCanon(map[string]any{
 			"id": h.Item.ID, "title": h.Item.Title, "status": h.Item.Status,
 			"path": h.Item.Path, "score": h.Score,
-		})
+		}))
 		if len(decisions) >= limit {
 			break
 		}
@@ -111,6 +112,7 @@ func (s *Server) handleGetRelated(_ context.Context, request mcp.CallToolRequest
 	outgoing := s.store.Outgoing(id, 0)
 	incoming := s.store.Incoming(id, 0)
 	nb := s.store.NeighborhoodByID(id, depth)
+	incomingItems, nodes := s.relatedEntries(incoming.Items, nb.Nodes)
 	return s.jsonResult(map[string]any{
 		"id":    id,
 		"depth": depth,
@@ -119,11 +121,11 @@ func (s *Server) handleGetRelated(_ context.Context, request mcp.CallToolRequest
 			"total":      outgoing.Total,
 		},
 		"incoming": map[string]any{
-			"items": incoming.Items,
+			"items": incomingItems,
 			"total": incoming.Total,
 		},
 		"neighborhood": map[string]any{
-			"nodes":     nb.Nodes,
+			"nodes":     nodes,
 			"truncated": nb.Truncated,
 		},
 	})
@@ -149,6 +151,19 @@ func (s *Server) handleGetSummary(_ context.Context, _ mcp.CallToolRequest) (*mc
 	})
 }
 
+// contextPack is the Canon context pack. Its fields keep the order of the map
+// it replaced, which serialized with sorted keys, so the pack is unchanged
+// without --untrusted-canon; with it, the notice comes first
+// (OKF-GRGF6NN9NVWE REQ-1103, REQ-1104).
+type contextPack struct {
+	Notice            string                   `json:"notice,omitempty"`
+	Items             []map[string]any         `json:"items"`
+	Query             string                   `json:"query"`
+	Sources           []intelligence.SourceRef `json:"sources,omitempty"`
+	SuggestedFollowup []string                 `json:"suggested_followup"`
+	TotalTokens       int                      `json:"total_tokens"`
+}
+
 // contextUnified runs the authority-aware discover->ground->assemble loop over
 // both tiers. Reference items are marked non-authoritative/derived to signal the
 // trust boundary.
@@ -167,21 +182,19 @@ func (s *Server) contextUnified(query string, tokenBudget int, compression strin
 			"authoritative": it.Tier == "canon",
 			"derived":       it.Tier != "canon",
 		}
+		// Only Canon items carry a citation; Reference items are not Canon.
 		if it.Citation != nil {
 			m["citation"] = it.Citation
+			s.labelCanon(m)
 		}
 		items = append(items, m)
 	}
-	out := map[string]any{
-		"query":              res.Query,
-		"items":              items,
-		"total_tokens":       res.TotalTokens,
-		"suggested_followup": res.SuggestedFollowup,
+	out := contextPack{Items: items, Query: res.Query, SuggestedFollowup: res.SuggestedFollowup, TotalTokens: res.TotalTokens}
+	if s.untrustedCanon {
+		out.Notice = UntrustedCanonNotice
 	}
 	if s.contextManifest {
-		if src := s.packSources(res); len(src) > 0 {
-			out["sources"] = src
-		}
+		out.Sources = s.packSources(res)
 	}
 	return s.jsonResult(out)
 }

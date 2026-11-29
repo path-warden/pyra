@@ -198,8 +198,12 @@ func (s *Server) handleCodeForArtifact(_ context.Context, r mcp.CallToolRequest)
 		}
 		resolved = append(resolved, map[string]any{"id": res.ID, "source": res.Source})
 	}
+	artifact := map[string]string{"id": item.ID, "title": item.Title, "type": item.Type}
+	if s.untrustedCanon {
+		artifact["trust"] = trustRepository
+	}
 	return s.jsonResult(map[string]any{
-		"artifact":   map[string]string{"id": item.ID, "title": item.Title, "type": item.Type},
+		"artifact":   artifact,
 		"resolved":   resolved,
 		"unresolved": unresolved,
 	})
@@ -226,9 +230,9 @@ func (s *Server) handleArtifactsForSymbol(_ context.Context, r mcp.CallToolReque
 		if !strings.Contains(h.Item.Body, q) && q != query {
 			continue
 		}
-		out = append(out, map[string]any{
+		out = append(out, s.labelCanon(map[string]any{
 			"id": h.Item.ID, "title": h.Item.Title, "type": h.Item.Type, "path": h.Item.Path,
-		})
+		}))
 	}
 	return s.jsonResult(map[string]any{"symbol": q, "artifacts": out})
 }

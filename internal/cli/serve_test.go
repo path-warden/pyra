@@ -99,3 +99,17 @@ func TestServeMaxIndexAgeFlag(t *testing.T) {
 		t.Errorf("a call with no index under a limit: err = %v, want %s", err, intelligence.CodeIndexTooOld)
 	}
 }
+
+// TestServeUntrustedCanonFlag (OKF-GRGF6NN9NVWE REQ-1103): `serve` and `serve
+// mcp` take --untrusted-canon, off by default.
+func TestServeUntrustedCanonFlag(t *testing.T) {
+	for _, args := range [][]string{{"serve"}, {"serve", "mcp"}} {
+		cmd, _, err := rootCmd.Find(args)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if f := cmd.Flags().Lookup("untrusted-canon"); f == nil || f.DefValue != "false" {
+			t.Errorf("pyra %v: --untrusted-canon = %+v, want a flag that defaults to false", args, f)
+		}
+	}
+}
