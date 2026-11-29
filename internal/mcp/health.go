@@ -124,6 +124,9 @@ func (s *Server) handleGetHealth(ctx context.Context, r mcp.CallToolRequest) (*m
 			return mcp.NewToolResultError(fmt.Sprintf("unknown include value %q (want plans, expected, or triaged)", v)), nil
 		}
 	}
+	if refused := s.refuseOldIndex(ctx); refused != nil {
+		return refused, nil
+	}
 	if s.repository != nil && len(include) == 0 {
 		result, err := s.repository.Query(ctx, intelligence.QueryRequest{Operation: intelligence.OperationQuery, Mode: "get_health", Limits: intelligence.Limits{MaxResults: 20}})
 		if err != nil {

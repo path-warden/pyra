@@ -13,6 +13,9 @@ func (s *Server) handleGetContext(ctx context.Context, request mcp.CallToolReque
 	args, _ := request.Params.Arguments.(map[string]any)
 	query := getArgString(args, "query")
 	if s.repository != nil {
+		if refused := s.refuseOldIndex(ctx); refused != nil {
+			return refused, nil
+		}
 		result, err := s.repository.Query(ctx, intelligence.QueryRequest{Operation: intelligence.OperationQuery, Mode: "get_context", Text: query, Limits: intelligence.Limits{MaxResults: 20}})
 		if err != nil {
 			return nil, err

@@ -77,9 +77,16 @@ func CallToolWith(ctx context.Context, root string, spec intelligence.ToolSpec, 
 		for i := range env.Result.Items {
 			env.Result.Items[i].Repository = repo
 		}
-		return env, true, err
+		return env, true, inMember(err, repo)
 	}
 	started := time.Now()
+	// --max-index-age covers the index of every member a repo=all call
+	// answers about (OKF-GRGF6NN9NVWE REQ-1102).
+	if opts.MaxIndexAge > 0 {
+		if err := checkMembers(ctx, m, open, opts.MaxIndexAge); err != nil {
+			return intelligence.ToolEnvelope{}, true, err
+		}
+	}
 	_, ignored := spec.Request(args)
 	var res intelligence.QueryResult
 	var data any
@@ -160,6 +167,35 @@ func CallToolWith(ctx context.Context, root string, spec intelligence.ToolSpec, 
 	}
 	meta.TimingMS = time.Since(started).Milliseconds()
 	return intelligence.ToolEnvelope{Result: res, Meta: meta}, true, nil
+}
+
+// checkMembers refuses a repo=all call, in member name order, at the first
+// member whose index --max-index-age refuses or that cannot be opened.
+func checkMembers(ctx context.Context, m Manifest, open Opener, maxAge int64) error {
+	if open == nil {
+		open = func(root string) (intelligence.Repository, error) { return intelligence.NewRepository(root) }
+	}
+	members := append([]RepositoryConfig(nil), m.Repositories...)
+	sort.Slice(members, func(i, j int) bool { return members[i].Identity.Name < members[j].Identity.Name })
+	for _, r := range members {
+		backend, err := open(r.Path)
+		if err != nil {
+			return &intelligence.IndexTooOldError{Message: fmt.Sprintf("member %s: its index cannot be opened: %v", r.Identity.Name, err), MaxAgeSeconds: maxAge}
+		}
+		if err := intelligence.CheckIndexAge(ctx, backend, r.Path, maxAge); err != nil {
+			return inMember(err, r.Identity.Name)
+		}
+	}
+	return nil
+}
+
+// inMember names the member in a --max-index-age refusal.
+func inMember(err error, name string) error {
+	var old *intelligence.IndexTooOldError
+	if errors.As(err, &old) {
+		old.Message = "member " + name + ": " + old.Message
+	}
+	return err
 }
 
 // memberSources lists the files a repo=all result cites, member by member

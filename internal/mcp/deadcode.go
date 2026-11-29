@@ -18,6 +18,9 @@ func (s *Server) registerDeadCodeTools() {
 }
 
 func (s *Server) handleGetDeadCode(ctx context.Context, r mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	if refused := s.refuseOldIndex(ctx); refused != nil {
+		return refused, nil
+	}
 	if s.repository != nil {
 		result, err := s.repository.Query(ctx, intelligence.QueryRequest{Operation: intelligence.OperationQuery, Mode: "get_dead_code", Limits: intelligence.Limits{MaxResults: 20}})
 		if err != nil {
