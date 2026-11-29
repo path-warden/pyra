@@ -61,6 +61,9 @@ type Concept struct {
 	Resource    string
 	Tags        []string
 	Body        string
+	// SHA256 is the hex SHA-256 of the file bytes that were read, which a
+	// context manifest reports (OKF-GRGF6NN9NVWE REQ-1101).
+	SHA256 string `json:"-"`
 }
 
 // KnowledgeGraph holds concepts and their relationships.

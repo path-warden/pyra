@@ -37,6 +37,10 @@ type Config struct {
 	// OpenRepository opens a workspace member's intelligence backend for
 	// tools called with `repo` (nil: intelligence.NewRepository).
 	OpenRepository workspace.Opener
+	// ContextManifest makes each tool result list its sources in
+	// _meta.sources (`pyra serve --context-manifest`, OKF-GRGF6NN9NVWE
+	// REQ-1101).
+	ContextManifest bool
 }
 
 type Server struct {
@@ -298,9 +302,10 @@ func (a *api) mcp(w http.ResponseWriter, r *http.Request) {
 				writeRPCError(w, req.ID, -32602, "plan_id is served by the stdio MCP server (pyra serve --mcp); the HTTP face lists deletion proposals only")
 				return
 			}
-			env, handled, err := workspace.CallTool(r.Context(), a.cfg.Root, spec, args, a.opener())
+			opts := intelligence.CallOptions{Sources: a.cfg.ContextManifest}
+			env, handled, err := workspace.CallToolWith(r.Context(), a.cfg.Root, spec, args, a.opener(), opts)
 			if !handled {
-				env, err = intelligence.CallTool(r.Context(), a.cfg.Repository, a.cfg.Root, spec, args)
+				env, err = intelligence.CallToolWith(r.Context(), a.cfg.Repository, a.cfg.Root, spec, args, opts)
 			}
 			if err != nil {
 				writeRPCError(w, req.ID, -32603, err.Error())

@@ -35,6 +35,9 @@ type Artifact struct {
 	Classification classify.Classification `json:"-"`
 	Frontmatter    model.Frontmatter       `json:"-"`
 	LoadIssues     []model.Issue           `json:"-"` // parse/frontmatter/identity issues
+	// SHA256 is the hex SHA-256 of the file bytes that were loaded, which a
+	// context manifest reports (OKF-GRGF6NN9NVWE REQ-1101).
+	SHA256 string `json:"-"`
 }
 
 var reserved = map[string]bool{"index.md": true, "log.md": true}
@@ -115,7 +118,13 @@ func loadArtifact(storeRoot, path string, reg artifacts.Registry) (Artifact, err
 		Classification: c,
 		Frontmatter:    p.Metadata,
 		LoadIssues:     issues,
+		SHA256:         fileSHA256(raw),
 	}, nil
+}
+
+func fileSHA256(raw []byte) string {
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:])
 }
 
 // statusOf returns the normalized first token of the Status section, if any.
@@ -194,8 +203,7 @@ func CorpusDigest(storeRoot string, cfg config.Config) (string, int, error) {
 		if err != nil {
 			return err
 		}
-		sum := sha256.Sum256(data)
-		lines = append(lines, filepath.ToSlash(rel)+"\x00"+hex.EncodeToString(sum[:])+"\n")
+		lines = append(lines, filepath.ToSlash(rel)+"\x00"+fileSHA256(data)+"\n")
 		return nil
 	})
 	if err != nil {

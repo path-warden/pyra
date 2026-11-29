@@ -172,12 +172,18 @@ func (s *Server) contextUnified(query string, tokenBudget int, compression strin
 		}
 		items = append(items, m)
 	}
-	return s.jsonResult(map[string]any{
+	out := map[string]any{
 		"query":              res.Query,
 		"items":              items,
 		"total_tokens":       res.TotalTokens,
 		"suggested_followup": res.SuggestedFollowup,
-	})
+	}
+	if s.contextManifest {
+		if src := s.packSources(res); len(src) > 0 {
+			out["sources"] = src
+		}
+	}
+	return s.jsonResult(out)
 }
 
 func jsonEscape(s string) string {

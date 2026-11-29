@@ -49,6 +49,9 @@ type Item struct {
 	Status  string
 	Edges   []relate.Edge
 	Product *model.Product
+
+	// SHA256 is the hex SHA-256 of the file bytes that were loaded.
+	SHA256 string
 }
 
 // Store holds both tiers and the derived indexes built from them.
@@ -276,6 +279,7 @@ func (s *Store) buildCanon() error {
 			Status:  a.Status,
 			Edges:   graph.Edges[a.ID],
 			Product: a.Product,
+			SHA256:  a.SHA256,
 		})
 	}
 	for i := range s.Canon {
@@ -300,13 +304,14 @@ func (s *Store) buildReference(indexConcepts map[string]*types.Concept) error {
 		}
 		seen[c.Path] = true
 		s.Reference = append(s.Reference, Item{
-			ID:    c.ID,
-			Title: c.Title,
-			Type:  c.Type,
-			Body:  c.Body,
-			Tags:  c.Tags,
-			Tier:  TierReference,
-			Path:  c.Path,
+			ID:     c.ID,
+			Title:  c.Title,
+			Type:   c.Type,
+			Body:   c.Body,
+			Tags:   c.Tags,
+			Tier:   TierReference,
+			Path:   c.Path,
+			SHA256: c.SHA256,
 		})
 	}
 	for i := range s.Reference {

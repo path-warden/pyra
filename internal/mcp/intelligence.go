@@ -54,9 +54,10 @@ func (s *Server) handleIntelligenceTool(ctx context.Context, spec intelligence.T
 			return s.handleRefactoringPatch(spec, args, strings.TrimSpace(id))
 		}
 	}
-	env, handled, err := workspace.CallTool(ctx, s.bundleDir, spec, args, s.openRepository)
+	opts := intelligence.CallOptions{Sources: s.contextManifest}
+	env, handled, err := workspace.CallToolWith(ctx, s.bundleDir, spec, args, s.openRepository, opts)
 	if !handled {
-		env, err = intelligence.CallTool(ctx, s.repository, s.bundleDir, spec, args)
+		env, err = intelligence.CallToolWith(ctx, s.repository, s.bundleDir, spec, args, opts)
 	}
 	if err != nil {
 		return nil, err

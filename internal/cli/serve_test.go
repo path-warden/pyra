@@ -1,8 +1,10 @@
 package cli
 
 import (
+	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/chasedputnam/pyra/internal/intelligence"
@@ -26,6 +28,47 @@ func TestStdioServeCompositionRegistersAnnexBTools(t *testing.T) {
 	for _, entry := range manifest.MCP {
 		if entry.Routed() && !mcp.IsOptIn(entry.RepowiseName) && !server.HasTool(entry.RepowiseName) {
 			t.Errorf("stdio server missing %s", entry.RepowiseName)
+		}
+	}
+}
+
+// TestServeContextManifestFlag (OKF-GRGF6NN9NVWE REQ-1101): `serve` and
+// `serve mcp` take --context-manifest, off by default, and the stdio server
+// built with it lists each result's sources.
+func TestServeContextManifestFlag(t *testing.T) {
+	for _, args := range [][]string{{"serve"}, {"serve", "mcp"}} {
+		cmd, _, err := rootCmd.Find(args)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f := cmd.Flags().Lookup("context-manifest")
+		if f == nil || f.DefValue != "false" {
+			t.Errorf("pyra %v: --context-manifest = %+v, want a flag that defaults to false", args, f)
+		}
+	}
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "a.go"), []byte("package a\n\nfunc Alpha() {}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	repo, err := newIntelRepository(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.Refresh(context.Background(), intelligence.RefreshRequest{Full: true}); err != nil {
+		t.Fatal(err)
+	}
+	for _, manifest := range []bool{false, true} {
+		server, err := newStdioServerWith(mcp.ServerOptions{BundleDir: root, ToolProfile: "all", ContextManifest: manifest})
+		if err != nil {
+			t.Fatal(err)
+		}
+		text, err := server.CallTool(context.Background(), "search_codebase", map[string]any{"query": "Alpha"})
+		_ = server.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(text, `"sources":`) && strings.Contains(text, `"path": "a.go"`); got != manifest {
+			t.Errorf("ContextManifest=%v: result lists sources = %v\n%s", manifest, got, text)
 		}
 	}
 }

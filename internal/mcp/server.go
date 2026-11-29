@@ -45,6 +45,10 @@ type ServerOptions struct {
 	ToolProfile string
 	// Warnings receives tool-surface configuration warnings (nil: stderr).
 	Warnings io.Writer
+	// ContextManifest makes intelligence and Canon context results list each
+	// source they drew from (`pyra serve --context-manifest`,
+	// OKF-GRGF6NN9NVWE REQ-1101).
+	ContextManifest bool
 }
 
 // Server is an MCP server for OKF bundles.
@@ -71,6 +75,12 @@ type Server struct {
 	session   *healthsession.Session
 	// sessionKey is the healthsession.StateKey the session was built from.
 	sessionKey string
+
+	// contextManifest is ServerOptions.ContextManifest. canonRevision is the
+	// working-tree revision when the store was loaded, which Canon sources
+	// report; it is set only with contextManifest.
+	contextManifest bool
+	canonRevision   string
 }
 
 // NewServer creates a new MCP server.
@@ -91,14 +101,15 @@ func NewServer(opts ServerOptions) (*Server, error) {
 	}
 
 	s := &Server{
-		bundleDir:      opts.BundleDir,
-		name:           name,
-		maxResultChars: maxResultChars,
-		search:         bundleSearch,
-		stats:          NewCompressionStats(),
-		estimator:      tokens.NewOfflineEstimator(),
-		repository:     opts.Repository,
-		openRepository: opts.OpenRepository,
+		bundleDir:       opts.BundleDir,
+		name:            name,
+		maxResultChars:  maxResultChars,
+		search:          bundleSearch,
+		stats:           NewCompressionStats(),
+		estimator:       tokens.NewOfflineEstimator(),
+		repository:      opts.Repository,
+		openRepository:  opts.OpenRepository,
+		contextManifest: opts.ContextManifest,
 	}
 	if s.openRepository == nil {
 		s.openRepository = func(root string) (intelligence.Repository, error) { return intelligence.NewRepository(root) }
@@ -109,6 +120,11 @@ func NewServer(opts ServerOptions) (*Server, error) {
 	if cfg, cerr := config.Load(opts.BundleDir); cerr == nil {
 		if st, serr := store.Load(opts.BundleDir, cfg); serr == nil {
 			s.store = st
+			// The store is loaded once, so Canon sources report the revision of
+			// the tree it was loaded from (design 3.10).
+			if s.contextManifest {
+				s.canonRevision = intelligence.WorkingRevision(opts.BundleDir)
+			}
 		}
 	}
 

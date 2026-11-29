@@ -369,6 +369,10 @@ type ToolMeta struct {
 	// Omitted lists what response budgeting removed, with retry arguments
 	// (OKF-6XT62SP2VB99 REQ-403, REQ-404). The MCP face fills it.
 	Omitted []Omission `json:"omitted,omitempty"`
+	// Sources lists each file the result cites, with its revision and
+	// SHA-256, under `pyra serve --context-manifest` (OKF-GRGF6NN9NVWE
+	// REQ-1101); nil otherwise, so the output is unchanged (REQ-1104).
+	Sources []SourceRef `json:"sources,omitempty"`
 }
 
 // Omission records what response budgeting removed from a tool result. Class
@@ -391,6 +395,11 @@ type ToolEnvelope struct {
 // the freshness envelope. root is the repository root used for live-HEAD and
 // index-age lookups.
 func CallTool(ctx context.Context, repo Repository, root string, spec ToolSpec, args map[string]any) (ToolEnvelope, error) {
+	return CallToolWith(ctx, repo, root, spec, args, CallOptions{})
+}
+
+// CallToolWith is CallTool with the server's call options.
+func CallToolWith(ctx context.Context, repo Repository, root string, spec ToolSpec, args map[string]any, opts CallOptions) (ToolEnvelope, error) {
 	started := time.Now()
 	req, ignored := spec.Request(args)
 	// offset windows the result lists; the backend is asked for offset+limit.
@@ -429,6 +438,11 @@ func CallTool(ctx context.Context, repo Repository, root string, spec ToolSpec, 
 	if fi, err := os.Stat(statepath.Intelligence(root, "manifest.json")); err == nil {
 		if age := int64(time.Since(fi.ModTime()).Seconds()); age > 0 {
 			meta.IndexAgeSeconds = age
+		}
+	}
+	if opts.Sources {
+		if meta.Sources, err = ResultSources(ctx, root, res); err != nil {
+			return ToolEnvelope{}, err
 		}
 	}
 	meta.TimingMS = time.Since(started).Milliseconds()

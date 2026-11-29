@@ -129,7 +129,7 @@ func (s *Server) handleGetHealth(ctx context.Context, r mcp.CallToolRequest) (*m
 		if err != nil {
 			return nil, err
 		}
-		return s.jsonResult(result)
+		return s.indexResult(ctx, result)
 	}
 	var rep *codehealth.Report
 	var plans []refactor.Plan
@@ -246,6 +246,15 @@ func (s *Server) handleRefactoringPatch(spec intelligence.ToolSpec, args map[str
 		title = plan.Type + " " + plan.File
 	}
 	data, _ := json.Marshal(map[string]any{"patch": res, "plan": plan})
+	meta := intelligence.ToolMeta{EvidenceBasis: intelligence.BasisLiveGraph}
+	if s.contextManifest {
+		src, err := s.patchSources(planID, plan)
+		if err != nil {
+			return nil, err
+		}
+		meta.Sources = src
+	}
+	meta.TimingMS = time.Since(started).Milliseconds()
 	env := intelligence.ToolEnvelope{
 		Result: intelligence.QueryResult{
 			Operation: intelligence.OperationQuery,
@@ -253,7 +262,7 @@ func (s *Server) handleRefactoringPatch(spec intelligence.ToolSpec, args map[str
 			Data:      data,
 			Page:      intelligence.PageInfo{Returned: 1, Total: 1},
 		},
-		Meta: intelligence.ToolMeta{EvidenceBasis: intelligence.BasisLiveGraph, TimingMS: time.Since(started).Milliseconds()},
+		Meta: meta,
 	}
 	return s.budgetResult(spec, args, env)
 }

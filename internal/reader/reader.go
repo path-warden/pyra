@@ -2,6 +2,8 @@
 package reader
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"os"
 	"path/filepath"
 	"strings"
@@ -113,11 +115,13 @@ func ReadConceptFile(bundleDir, absolutePath string) (*types.Concept, error) {
 
 	id := util.StripMdExtension(relPath)
 
+	sum := sha256.Sum256(content)
 	concept := &types.Concept{
 		ID:          id,
 		Path:        relPath,
 		Frontmatter: frontmatter,
 		Body:        strings.TrimSpace(body),
+		SHA256:      hex.EncodeToString(sum[:]),
 	}
 
 	// Extract typed fields from frontmatter

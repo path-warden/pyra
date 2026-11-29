@@ -17,7 +17,7 @@ func (s *Server) handleGetContext(ctx context.Context, request mcp.CallToolReque
 		if err != nil {
 			return nil, err
 		}
-		return s.jsonResult(result)
+		return s.indexResult(ctx, result)
 	}
 	tokenBudgetF := getArgFloat(args, "token_budget")
 	includeNeighbors := getArgBool(args, "include_neighbors", true)
