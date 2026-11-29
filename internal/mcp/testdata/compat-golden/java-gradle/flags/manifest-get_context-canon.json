@@ -1,0 +1,33 @@
+{
+  "items": [
+    {
+      "authoritative": true,
+      "body": "Store Decision\nAccepted\nThe file src/main/java/com/acme/store/Store.java must keep every value in memory.\nWe SHALL keep every value in memory.\nReads stay fast.",
+      "citation": {
+        "id": "OKF-0000000C0J01",
+        "path": "canon/store.md",
+        "type": "decision",
+        "status": "accepted"
+      },
+      "derived": false,
+      "id": "OKF-0000000C0J01",
+      "score": 0.153784893,
+      "tier": "canon",
+      "title": "Store Decision",
+      "tokens": 37,
+      "type": "decision"
+    }
+  ],
+  "query": "store",
+  "sources": [
+    {
+      "kind": "canon",
+      "path": "canon/store.md",
+      "artifact_id": "OKF-0000000C0J01",
+      "revision": "bfa33fd1955890a2e0a7a2cfcb4f809abcaf49a2-dirty-c760db6fc915d647c7b77b5dae7006cb6c8115053e47a519e27d4f4f9df0a0d7",
+      "sha256": "8b5eaa6d3a6b92b67867ed1fcc2e6bba61e3c619efb5f677b9048c6776744132"
+    }
+  ],
+  "suggested_followup": null,
+  "total_tokens": 37
+}

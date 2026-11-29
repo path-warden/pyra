@@ -50,8 +50,9 @@ type Item struct {
 	Edges   []relate.Edge
 	Product *model.Product
 
-	// SHA256 is the hex SHA-256 of the file bytes that were loaded.
-	SHA256 string
+	// SHA256 is the hex SHA-256 of the file bytes that were loaded, which a
+	// context manifest reports (OKF-GRGF6NN9NVWE REQ-1101).
+	SHA256 string `json:"-"`
 }
 
 // Store holds both tiers and the derived indexes built from them.

@@ -1,0 +1,144 @@
+{
+  "operation": "query",
+  "items": [
+    {
+      "id": "dead:java:src/main/java/com/acme/app/App.java#App@6",
+      "title": "App",
+      "summary": "no incoming graph references",
+      "score": 0.25,
+      "path": "src/main/java/com/acme/app/App.java",
+      "symbol": "App",
+      "authority": "inferred",
+      "freshness": "fresh",
+      "evidence": [
+        {
+          "kind": "inferred",
+          "authority": "inferred",
+          "freshness": "fresh",
+          "repository": "$REPOSITORY_ID",
+          "path": "src/main/java/com/acme/app/App.java",
+          "symbol": "App",
+          "revision": "bfa33fd1955890a2e0a7a2cfcb4f809abcaf49a2-dirty-c760db6fc915d647c7b77b5dae7006cb6c8115053e47a519e27d4f4f9df0a0d7"
+        }
+      ]
+    },
+    {
+      "id": "dead:java:src/main/java/com/acme/app/App.java#run@7",
+      "title": "run",
+      "summary": "no incoming graph references",
+      "score": 0.25,
+      "path": "src/main/java/com/acme/app/App.java",
+      "symbol": "run",
+      "authority": "inferred",
+      "freshness": "fresh",
+      "evidence": [
+        {
+          "kind": "inferred",
+          "authority": "inferred",
+          "freshness": "fresh",
+          "repository": "$REPOSITORY_ID",
+          "path": "src/main/java/com/acme/app/App.java",
+          "symbol": "run",
+          "revision": "bfa33fd1955890a2e0a7a2cfcb4f809abcaf49a2-dirty-c760db6fc915d647c7b77b5dae7006cb6c8115053e47a519e27d4f4f9df0a0d7"
+        }
+      ]
+    },
+    {
+      "id": "dead:java:src/main/java/com/acme/store/Store.java#delete@14",
+      "title": "delete",
+      "summary": "no incoming graph references",
+      "score": 0.25,
+      "path": "src/main/java/com/acme/store/Store.java",
+      "symbol": "delete",
+      "authority": "inferred",
+      "freshness": "fresh",
+      "evidence": [
+        {
+          "kind": "inferred",
+          "authority": "inferred",
+          "freshness": "fresh",
+          "repository": "$REPOSITORY_ID",
+          "path": "src/main/java/com/acme/store/Store.java",
+          "symbol": "delete",
+          "revision": "bfa33fd1955890a2e0a7a2cfcb4f809abcaf49a2-dirty-c760db6fc915d647c7b77b5dae7006cb6c8115053e47a519e27d4f4f9df0a0d7"
+        }
+      ]
+    },
+    {
+      "id": "dead:java:src/main/java/com/acme/store/Store.java#get@12",
+      "title": "get",
+      "summary": "no incoming graph references",
+      "score": 0.25,
+      "path": "src/main/java/com/acme/store/Store.java",
+      "symbol": "get",
+      "authority": "inferred",
+      "freshness": "fresh",
+      "evidence": [
+        {
+          "kind": "inferred",
+          "authority": "inferred",
+          "freshness": "fresh",
+          "repository": "$REPOSITORY_ID",
+          "path": "src/main/java/com/acme/store/Store.java",
+          "symbol": "get",
+          "revision": "bfa33fd1955890a2e0a7a2cfcb4f809abcaf49a2-dirty-c760db6fc915d647c7b77b5dae7006cb6c8115053e47a519e27d4f4f9df0a0d7"
+        }
+      ]
+    },
+    {
+      "id": "dead:java:src/main/java/com/acme/store/StoreConfig.java#StoreConfig@4",
+      "title": "StoreConfig",
+      "summary": "no incoming graph references",
+      "score": 0.25,
+      "path": "src/main/java/com/acme/store/StoreConfig.java",
+      "symbol": "StoreConfig",
+      "authority": "inferred",
+      "freshness": "fresh",
+      "evidence": [
+        {
+          "kind": "inferred",
+          "authority": "inferred",
+          "freshness": "fresh",
+          "repository": "$REPOSITORY_ID",
+          "path": "src/main/java/com/acme/store/StoreConfig.java",
+          "symbol": "StoreConfig",
+          "revision": "bfa33fd1955890a2e0a7a2cfcb4f809abcaf49a2-dirty-c760db6fc915d647c7b77b5dae7006cb6c8115053e47a519e27d4f4f9df0a0d7"
+        }
+      ]
+    },
+    {
+      "id": "dead:java:src/test/java/com/acme/store/StoreTest.java#StoreTest@3",
+      "title": "StoreTest",
+      "summary": "no incoming graph references",
+      "score": 0.25,
+      "path": "src/test/java/com/acme/store/StoreTest.java",
+      "symbol": "StoreTest",
+      "authority": "inferred",
+      "freshness": "fresh",
+      "evidence": [
+        {
+          "kind": "inferred",
+          "authority": "inferred",
+          "freshness": "fresh",
+          "repository": "$REPOSITORY_ID",
+          "path": "src/test/java/com/acme/store/StoreTest.java",
+          "symbol": "StoreTest",
+          "revision": "bfa33fd1955890a2e0a7a2cfcb4f809abcaf49a2-dirty-c760db6fc915d647c7b77b5dae7006cb6c8115053e47a519e27d4f4f9df0a0d7"
+        }
+      ]
+    }
+  ],
+  "page": {
+    "limit": 20,
+    "returned": 6,
+    "total": 6,
+    "has_more": false
+  },
+  "provenance": {
+    "source": "snapshot",
+    "provider": "builtin",
+    "revision": "bfa33fd1955890a2e0a7a2cfcb4f809abcaf49a2-dirty-c760db6fc915d647c7b77b5dae7006cb6c8115053e47a519e27d4f4f9df0a0d7",
+    "authority": "inferred",
+    "freshness": "fresh"
+  }
+}

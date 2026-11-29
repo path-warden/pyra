@@ -1,0 +1,158 @@
+{
+  "result": {
+    "operation": "query",
+    "items": [
+      {
+        "id": "java:src/main/java/com/acme/app/App.java#put@7",
+        "title": "put",
+        "summary": "call",
+        "score": 1,
+        "path": "src/main/java/com/acme/app/App.java",
+        "symbol": "put",
+        "repository": "001",
+        "authority": "inferred",
+        "freshness": "fresh",
+        "evidence": [
+          {
+            "kind": "structural",
+            "authority": "inferred",
+            "freshness": "fresh",
+            "repository": "$REPOSITORY_ID",
+            "path": "src/main/java/com/acme/app/App.java",
+            "symbol": "put",
+            "revision": "bfa33fd1955890a2e0a7a2cfcb4f809abcaf49a2-dirty-c760db6fc915d647c7b77b5dae7006cb6c8115053e47a519e27d4f4f9df0a0d7"
+          }
+        ]
+      },
+      {
+        "id": "java:src/main/java/com/acme/store/Store.java#put@10",
+        "title": "put",
+        "summary": "call",
+        "score": 1,
+        "path": "src/main/java/com/acme/store/Store.java",
+        "symbol": "put",
+        "repository": "001",
+        "authority": "inferred",
+        "freshness": "fresh",
+        "evidence": [
+          {
+            "kind": "structural",
+            "authority": "inferred",
+            "freshness": "fresh",
+            "repository": "$REPOSITORY_ID",
+            "path": "src/main/java/com/acme/store/Store.java",
+            "symbol": "put",
+            "revision": "bfa33fd1955890a2e0a7a2cfcb4f809abcaf49a2-dirty-c760db6fc915d647c7b77b5dae7006cb6c8115053e47a519e27d4f4f9df0a0d7"
+          }
+        ]
+      },
+      {
+        "id": "java:src/main/java/com/acme/store/Store.java#put@10",
+        "title": "put",
+        "summary": "method",
+        "score": 1,
+        "path": "src/main/java/com/acme/store/Store.java",
+        "symbol": "put",
+        "repository": "001",
+        "authority": "inferred",
+        "freshness": "fresh",
+        "evidence": [
+          {
+            "kind": "structural",
+            "authority": "inferred",
+            "freshness": "fresh",
+            "repository": "$REPOSITORY_ID",
+            "path": "src/main/java/com/acme/store/Store.java",
+            "symbol": "put",
+            "revision": "bfa33fd1955890a2e0a7a2cfcb4f809abcaf49a2-dirty-c760db6fc915d647c7b77b5dae7006cb6c8115053e47a519e27d4f4f9df0a0d7"
+          }
+        ]
+      },
+      {
+        "id": "java:src/test/java/com/acme/store/StoreTest.java#put@4",
+        "title": "put",
+        "summary": "method",
+        "score": 1,
+        "path": "src/test/java/com/acme/store/StoreTest.java",
+        "symbol": "put",
+        "repository": "001",
+        "authority": "inferred",
+        "freshness": "fresh",
+        "evidence": [
+          {
+            "kind": "structural",
+            "authority": "inferred",
+            "freshness": "fresh",
+            "repository": "$REPOSITORY_ID",
+            "path": "src/test/java/com/acme/store/StoreTest.java",
+            "symbol": "put",
+            "revision": "bfa33fd1955890a2e0a7a2cfcb4f809abcaf49a2-dirty-c760db6fc915d647c7b77b5dae7006cb6c8115053e47a519e27d4f4f9df0a0d7"
+          }
+        ]
+      },
+      {
+        "id": "java:src/test/java/com/acme/store/StoreTest.java#put@4",
+        "title": "put",
+        "summary": "call",
+        "score": 1,
+        "path": "src/test/java/com/acme/store/StoreTest.java",
+        "symbol": "put",
+        "repository": "001",
+        "authority": "inferred",
+        "freshness": "fresh",
+        "evidence": [
+          {
+            "kind": "structural",
+            "authority": "inferred",
+            "freshness": "fresh",
+            "repository": "$REPOSITORY_ID",
+            "path": "src/test/java/com/acme/store/StoreTest.java",
+            "symbol": "put",
+            "revision": "bfa33fd1955890a2e0a7a2cfcb4f809abcaf49a2-dirty-c760db6fc915d647c7b77b5dae7006cb6c8115053e47a519e27d4f4f9df0a0d7"
+          }
+        ]
+      }
+    ],
+    "page": {
+      "limit": 20,
+      "returned": 5,
+      "total": 5,
+      "has_more": false
+    },
+    "provenance": {
+      "source": "snapshot",
+      "provider": "builtin",
+      "revision": "bfa33fd1955890a2e0a7a2cfcb4f809abcaf49a2-dirty-c760db6fc915d647c7b77b5dae7006cb6c8115053e47a519e27d4f4f9df0a0d7",
+      "authority": "inferred",
+      "freshness": "fresh"
+    }
+  },
+  "_meta": {
+    "indexed_revision": "bfa33fd1955890a2e0a7a2cfcb4f809abcaf49a2-dirty-c760db6fc915d647c7b77b5dae7006cb6c8115053e47a519e27d4f4f9df0a0d7",
+    "live_head": "bfa33fd1955890a2e0a7a2cfcb4f809abcaf49a2",
+    "stale": false,
+    "index_age_seconds": 0,
+    "timing_ms": 0,
+    "evidence_basis": "snapshot",
+    "sources": [
+      {
+        "kind": "file",
+        "path": "src/main/java/com/acme/app/App.java",
+        "revision": "bfa33fd1955890a2e0a7a2cfcb4f809abcaf49a2-dirty-c760db6fc915d647c7b77b5dae7006cb6c8115053e47a519e27d4f4f9df0a0d7",
+        "sha256": "dedaa62695035f1e5241d0a96771472f0f416a9dcbf91b850056fb93e65e9098"
+      },
+      {
+        "kind": "file",
+        "path": "src/main/java/com/acme/store/Store.java",
+        "revision": "bfa33fd1955890a2e0a7a2cfcb4f809abcaf49a2-dirty-c760db6fc915d647c7b77b5dae7006cb6c8115053e47a519e27d4f4f9df0a0d7",
+        "sha256": "ddf2693a6c42e2676efe9ce9bdddcbdfda1781ad913fcd21367dd224c22f1922"
+      },
+      {
+        "kind": "file",
+        "path": "src/test/java/com/acme/store/StoreTest.java",
+        "revision": "bfa33fd1955890a2e0a7a2cfcb4f809abcaf49a2-dirty-c760db6fc915d647c7b77b5dae7006cb6c8115053e47a519e27d4f4f9df0a0d7",
+        "sha256": "3f6c5db3d0313ea9d580895ee9e93fabd3457b16ae434e2fcee20236f8e8b255"
+      }
+    ]
+  }
+}

@@ -1,0 +1,141 @@
+{
+  "result": {
+    "operation": "query",
+    "items": [
+      {
+        "id": "flow:java:src/main/java/com/acme/store/Store.java#Store@7",
+        "title": "java:src/main/java/com/acme/store/Store.java#Store@7",
+        "summary": "1 step(s), ended: leaf",
+        "score": 0.217000563,
+        "symbol": "java:src/main/java/com/acme/store/Store.java#Store@7",
+        "authority": "inferred",
+        "freshness": "fresh",
+        "evidence": [
+          {
+            "kind": "measured",
+            "authority": "inferred",
+            "freshness": "fresh",
+            "repository": "$REPOSITORY_ID",
+            "symbol": "java:src/main/java/com/acme/store/Store.java#Store@7",
+            "revision": "bfa33fd1955890a2e0a7a2cfcb4f809abcaf49a2-dirty-c760db6fc915d647c7b77b5dae7006cb6c8115053e47a519e27d4f4f9df0a0d7"
+          }
+        ]
+      },
+      {
+        "id": "flow:java:src/main/java/com/acme/app/App.java#App@6",
+        "title": "java:src/main/java/com/acme/app/App.java#App@6",
+        "summary": "1 step(s), ended: leaf",
+        "score": 0.091400716,
+        "symbol": "java:src/main/java/com/acme/app/App.java#App@6",
+        "authority": "inferred",
+        "freshness": "fresh",
+        "evidence": [
+          {
+            "kind": "measured",
+            "authority": "inferred",
+            "freshness": "fresh",
+            "repository": "$REPOSITORY_ID",
+            "symbol": "java:src/main/java/com/acme/app/App.java#App@6",
+            "revision": "bfa33fd1955890a2e0a7a2cfcb4f809abcaf49a2-dirty-c760db6fc915d647c7b77b5dae7006cb6c8115053e47a519e27d4f4f9df0a0d7"
+          }
+        ]
+      },
+      {
+        "id": "flow:java:src/main/java/com/acme/store/StoreConfig.java#StoreConfig@4",
+        "title": "java:src/main/java/com/acme/store/StoreConfig.java#StoreConfig@4",
+        "summary": "1 step(s), ended: leaf",
+        "score": 0.091400716,
+        "symbol": "java:src/main/java/com/acme/store/StoreConfig.java#StoreConfig@4",
+        "authority": "inferred",
+        "freshness": "fresh",
+        "evidence": [
+          {
+            "kind": "measured",
+            "authority": "inferred",
+            "freshness": "fresh",
+            "repository": "$REPOSITORY_ID",
+            "symbol": "java:src/main/java/com/acme/store/StoreConfig.java#StoreConfig@4",
+            "revision": "bfa33fd1955890a2e0a7a2cfcb4f809abcaf49a2-dirty-c760db6fc915d647c7b77b5dae7006cb6c8115053e47a519e27d4f4f9df0a0d7"
+          }
+        ]
+      },
+      {
+        "id": "flow:java:src/test/java/com/acme/store/StoreTest.java#StoreTest@3",
+        "title": "java:src/test/java/com/acme/store/StoreTest.java#StoreTest@3",
+        "summary": "1 step(s), ended: leaf",
+        "score": 0.091400716,
+        "symbol": "java:src/test/java/com/acme/store/StoreTest.java#StoreTest@3",
+        "authority": "inferred",
+        "freshness": "fresh",
+        "evidence": [
+          {
+            "kind": "measured",
+            "authority": "inferred",
+            "freshness": "fresh",
+            "repository": "$REPOSITORY_ID",
+            "symbol": "java:src/test/java/com/acme/store/StoreTest.java#StoreTest@3",
+            "revision": "bfa33fd1955890a2e0a7a2cfcb4f809abcaf49a2-dirty-c760db6fc915d647c7b77b5dae7006cb6c8115053e47a519e27d4f4f9df0a0d7"
+          }
+        ]
+      }
+    ],
+    "data": {
+      "flows": [
+        {
+          "entry": "java:src/main/java/com/acme/store/Store.java#Store@7",
+          "nodes": [
+            "java:src/main/java/com/acme/store/Store.java#Store@7"
+          ],
+          "score": 0.217000563,
+          "termination": "leaf"
+        },
+        {
+          "entry": "java:src/main/java/com/acme/app/App.java#App@6",
+          "nodes": [
+            "java:src/main/java/com/acme/app/App.java#App@6"
+          ],
+          "score": 0.091400716,
+          "termination": "leaf"
+        },
+        {
+          "entry": "java:src/main/java/com/acme/store/StoreConfig.java#StoreConfig@4",
+          "nodes": [
+            "java:src/main/java/com/acme/store/StoreConfig.java#StoreConfig@4"
+          ],
+          "score": 0.091400716,
+          "termination": "leaf"
+        },
+        {
+          "entry": "java:src/test/java/com/acme/store/StoreTest.java#StoreTest@3",
+          "nodes": [
+            "java:src/test/java/com/acme/store/StoreTest.java#StoreTest@3"
+          ],
+          "score": 0.091400716,
+          "termination": "leaf"
+        }
+      ],
+      "min_confidence": 0.5
+    },
+    "page": {
+      "limit": 20,
+      "returned": 4,
+      "total": 4,
+      "has_more": false
+    },
+    "provenance": {
+      "source": "live_analysis",
+      "provider": "builtin",
+      "revision": "bfa33fd1955890a2e0a7a2cfcb4f809abcaf49a2-dirty-c760db6fc915d647c7b77b5dae7006cb6c8115053e47a519e27d4f4f9df0a0d7",
+      "authority": "inferred",
+      "freshness": "fresh"
+    }
+  },
+  "_meta": {
+    "indexed_revision": "bfa33fd1955890a2e0a7a2cfcb4f809abcaf49a2-dirty-c760db6fc915d647c7b77b5dae7006cb6c8115053e47a519e27d4f4f9df0a0d7",
+    "live_head": "bfa33fd1955890a2e0a7a2cfcb4f809abcaf49a2",
+    "stale": false,
+    "index_age_seconds": 0,
+    "timing_ms": 0,
+    "evidence_basis": "live_graph"
+  }
+}

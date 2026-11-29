@@ -1,0 +1,11 @@
+{
+  "artifacts": [
+    {
+      "id": "OKF-0000000C0G01",
+      "path": "canon/store.md",
+      "title": "Store Decision",
+      "type": "decision"
+    }
+  ],
+  "symbol": "store/store.go"
+}

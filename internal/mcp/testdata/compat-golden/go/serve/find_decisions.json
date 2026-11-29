@@ -1,0 +1,11 @@
+{
+  "decisions": [
+    {
+      "id": "OKF-0000000C0G01",
+      "path": "canon/store.md",
+      "score": 0.155549523,
+      "status": "accepted",
+      "title": "Store Decision"
+    }
+  ]
+}

@@ -1,0 +1,136 @@
+{
+  "result": {
+    "operation": "query",
+    "items": [
+      {
+        "id": "go:app/app.go#Put@6",
+        "title": "Put",
+        "summary": "call",
+        "score": 1,
+        "path": "app/app.go",
+        "symbol": "Put",
+        "repository": "001",
+        "authority": "inferred",
+        "freshness": "fresh",
+        "evidence": [
+          {
+            "kind": "structural",
+            "authority": "inferred",
+            "freshness": "fresh",
+            "repository": "$REPOSITORY_ID",
+            "path": "app/app.go",
+            "symbol": "Put",
+            "revision": "750df12934d8e702586757dd3ef130adca703234-dirty-d350a94360bf56fc5427eb0175429b1ef7073fa095840097a60f51685be56809"
+          }
+        ]
+      },
+      {
+        "id": "go:store/store.go#Put@7",
+        "title": "Put",
+        "summary": "function",
+        "score": 1,
+        "path": "store/store.go",
+        "symbol": "Put",
+        "repository": "001",
+        "authority": "inferred",
+        "freshness": "fresh",
+        "evidence": [
+          {
+            "kind": "structural",
+            "authority": "inferred",
+            "freshness": "fresh",
+            "repository": "$REPOSITORY_ID",
+            "path": "store/store.go",
+            "symbol": "Put",
+            "revision": "750df12934d8e702586757dd3ef130adca703234-dirty-d350a94360bf56fc5427eb0175429b1ef7073fa095840097a60f51685be56809"
+          }
+        ]
+      },
+      {
+        "id": "go:store/store_test.go#Put@5",
+        "title": "Put",
+        "summary": "call",
+        "score": 1,
+        "path": "store/store_test.go",
+        "symbol": "Put",
+        "repository": "001",
+        "authority": "inferred",
+        "freshness": "fresh",
+        "evidence": [
+          {
+            "kind": "structural",
+            "authority": "inferred",
+            "freshness": "fresh",
+            "repository": "$REPOSITORY_ID",
+            "path": "store/store_test.go",
+            "symbol": "Put",
+            "revision": "750df12934d8e702586757dd3ef130adca703234-dirty-d350a94360bf56fc5427eb0175429b1ef7073fa095840097a60f51685be56809"
+          }
+        ]
+      },
+      {
+        "id": "go:store/store_test.go#TestPut@5",
+        "title": "TestPut",
+        "summary": "function",
+        "score": 1,
+        "path": "store/store_test.go",
+        "symbol": "TestPut",
+        "repository": "001",
+        "authority": "inferred",
+        "freshness": "fresh",
+        "evidence": [
+          {
+            "kind": "structural",
+            "authority": "inferred",
+            "freshness": "fresh",
+            "repository": "$REPOSITORY_ID",
+            "path": "store/store_test.go",
+            "symbol": "TestPut",
+            "revision": "750df12934d8e702586757dd3ef130adca703234-dirty-d350a94360bf56fc5427eb0175429b1ef7073fa095840097a60f51685be56809"
+          }
+        ]
+      }
+    ],
+    "page": {
+      "limit": 20,
+      "returned": 4,
+      "total": 4,
+      "has_more": false
+    },
+    "provenance": {
+      "source": "snapshot",
+      "provider": "builtin",
+      "revision": "750df12934d8e702586757dd3ef130adca703234-dirty-d350a94360bf56fc5427eb0175429b1ef7073fa095840097a60f51685be56809",
+      "authority": "inferred",
+      "freshness": "fresh"
+    }
+  },
+  "_meta": {
+    "indexed_revision": "750df12934d8e702586757dd3ef130adca703234-dirty-d350a94360bf56fc5427eb0175429b1ef7073fa095840097a60f51685be56809",
+    "live_head": "750df12934d8e702586757dd3ef130adca703234",
+    "stale": false,
+    "index_age_seconds": 0,
+    "timing_ms": 0,
+    "evidence_basis": "snapshot",
+    "sources": [
+      {
+        "kind": "file",
+        "path": "app/app.go",
+        "revision": "750df12934d8e702586757dd3ef130adca703234-dirty-d350a94360bf56fc5427eb0175429b1ef7073fa095840097a60f51685be56809",
+        "sha256": "0ab48ee4a81caf102725d47d1df45cd4f5b70b177944d0a8e3b430b574771920"
+      },
+      {
+        "kind": "file",
+        "path": "store/store.go",
+        "revision": "750df12934d8e702586757dd3ef130adca703234-dirty-d350a94360bf56fc5427eb0175429b1ef7073fa095840097a60f51685be56809",
+        "sha256": "9f31a178b71d287ed571473f56ebf62528dd546b770d49eb2913c6f9810650b0"
+      },
+      {
+        "kind": "file",
+        "path": "store/store_test.go",
+        "revision": "750df12934d8e702586757dd3ef130adca703234-dirty-d350a94360bf56fc5427eb0175429b1ef7073fa095840097a60f51685be56809",
+        "sha256": "7158340b3187b041dd2b2005ec8accc2284749a81ec50b981993d801c1e6b485"
+      }
+    ]
+  }
+}

@@ -1,0 +1,82 @@
+{
+  "result": {
+    "operation": "query",
+    "items": [
+      {
+        "id": "coupling:java:src/main/java/com/acme/app/App.java#run@7-\u003ejava:src/main/java/com/acme/store/Store.java#Store@7",
+        "title": "Coupling",
+        "summary": "references",
+        "score": 1,
+        "repository": "001",
+        "authority": "inferred",
+        "freshness": "fresh",
+        "evidence": [
+          {
+            "kind": "structural",
+            "authority": "inferred",
+            "freshness": "fresh",
+            "repository": "$REPOSITORY_ID",
+            "revision": "bfa33fd1955890a2e0a7a2cfcb4f809abcaf49a2-dirty-c760db6fc915d647c7b77b5dae7006cb6c8115053e47a519e27d4f4f9df0a0d7"
+          }
+        ]
+      },
+      {
+        "id": "coupling:java:src/main/java/com/acme/app/App.java#run@7-\u003ejava:src/test/java/com/acme/store/StoreTest.java#put@4",
+        "title": "Coupling",
+        "summary": "references",
+        "score": 1,
+        "repository": "001",
+        "authority": "inferred",
+        "freshness": "fresh",
+        "evidence": [
+          {
+            "kind": "structural",
+            "authority": "inferred",
+            "freshness": "fresh",
+            "repository": "$REPOSITORY_ID",
+            "revision": "bfa33fd1955890a2e0a7a2cfcb4f809abcaf49a2-dirty-c760db6fc915d647c7b77b5dae7006cb6c8115053e47a519e27d4f4f9df0a0d7"
+          }
+        ]
+      },
+      {
+        "id": "coupling:java:src/test/java/com/acme/store/StoreTest.java#put@4-\u003ejava:src/main/java/com/acme/store/Store.java#Store@7",
+        "title": "Coupling",
+        "summary": "references",
+        "score": 1,
+        "repository": "001",
+        "authority": "inferred",
+        "freshness": "fresh",
+        "evidence": [
+          {
+            "kind": "structural",
+            "authority": "inferred",
+            "freshness": "fresh",
+            "repository": "$REPOSITORY_ID",
+            "revision": "bfa33fd1955890a2e0a7a2cfcb4f809abcaf49a2-dirty-c760db6fc915d647c7b77b5dae7006cb6c8115053e47a519e27d4f4f9df0a0d7"
+          }
+        ]
+      }
+    ],
+    "page": {
+      "limit": 20,
+      "returned": 3,
+      "total": 3,
+      "has_more": false
+    },
+    "provenance": {
+      "source": "snapshot",
+      "provider": "builtin",
+      "revision": "bfa33fd1955890a2e0a7a2cfcb4f809abcaf49a2-dirty-c760db6fc915d647c7b77b5dae7006cb6c8115053e47a519e27d4f4f9df0a0d7",
+      "authority": "inferred",
+      "freshness": "fresh"
+    }
+  },
+  "_meta": {
+    "indexed_revision": "bfa33fd1955890a2e0a7a2cfcb4f809abcaf49a2-dirty-c760db6fc915d647c7b77b5dae7006cb6c8115053e47a519e27d4f4f9df0a0d7",
+    "live_head": "bfa33fd1955890a2e0a7a2cfcb4f809abcaf49a2",
+    "stale": false,
+    "index_age_seconds": 0,
+    "timing_ms": 0,
+    "evidence_basis": "snapshot"
+  }
+}

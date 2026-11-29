@@ -1,0 +1,17 @@
+{
+  "authoritative": true,
+  "body": "Store Decision\nAccepted\nThe file store/store.go must keep every value in memory.\nWe SHALL keep every value in memory.\nReads stay fast.",
+  "citation": {
+    "id": "OKF-0000000C0G01",
+    "path": "canon/store.md",
+    "status": "accepted",
+    "type": "decision"
+  },
+  "derived": false,
+  "id": "OKF-0000000C0G01",
+  "path": "canon/store.md",
+  "relationships": null,
+  "status": "accepted",
+  "title": "Store Decision",
+  "type": "decision"
+}

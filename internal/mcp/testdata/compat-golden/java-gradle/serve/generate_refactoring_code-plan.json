@@ -1,0 +1,39 @@
+{
+  "result": {
+    "operation": "query",
+    "items": [
+      {
+        "id": "proposal:java:src/main/java/com/acme/store/Store.java#delete@14",
+        "title": "proposal:java:src/main/java/com/acme/store/Store.java#delete@14",
+        "summary": "patch_available: false: delete is a member of an enclosing type or scope",
+        "authority": "inferred",
+        "freshness": "fresh"
+      }
+    ],
+    "data": {
+      "patch": {
+        "plan_id": "proposal:java:src/main/java/com/acme/store/Store.java#delete@14",
+        "patch_available": false,
+        "reason": "delete is a member of an enclosing type or scope"
+      },
+      "plan": null
+    },
+    "page": {
+      "returned": 1,
+      "total": 1,
+      "has_more": false
+    },
+    "provenance": {
+      "authority": "",
+      "freshness": ""
+    }
+  },
+  "_meta": {
+    "indexed_revision": "",
+    "live_head": "",
+    "stale": false,
+    "index_age_seconds": 0,
+    "timing_ms": 0,
+    "evidence_basis": "live_graph"
+  }
+}

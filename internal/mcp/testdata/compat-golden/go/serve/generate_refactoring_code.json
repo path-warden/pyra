@@ -1,0 +1,112 @@
+{
+  "result": {
+    "operation": "query",
+    "items": [
+      {
+        "id": "proposal:go:app/app.go#Run@6",
+        "title": "Remove unreferenced Run",
+        "summary": "--- a/app/app.go\n+++ b/app/app.go\n@@ -1,6 +1,3 @@\n package app\n \n import \"example.com/app/store\"\n-\n-// Run is revision 22.\n-func Run() { store.Put(\"k\") }\n",
+        "score": 1,
+        "path": "app/app.go",
+        "symbol": "Run",
+        "authority": "inferred",
+        "freshness": "fresh",
+        "evidence": [
+          {
+            "kind": "inferred",
+            "authority": "inferred",
+            "freshness": "fresh",
+            "repository": "$REPOSITORY_ID",
+            "path": "app/app.go",
+            "symbol": "Run",
+            "revision": "750df12934d8e702586757dd3ef130adca703234-dirty-d350a94360bf56fc5427eb0175429b1ef7073fa095840097a60f51685be56809"
+          }
+        ]
+      },
+      {
+        "id": "proposal:go:store/store.go#Delete@11",
+        "title": "Remove unreferenced Delete",
+        "summary": "--- a/store/store.go\n+++ b/store/store.go\n@@ -7,5 +7,3 @@\n func Put(key string) { values[key] = true }\n \n func Get(key string) bool { return values[key] }\n-\n-func Delete(key string) { _ = key }\n",
+        "score": 1,
+        "path": "store/store.go",
+        "symbol": "Delete",
+        "authority": "inferred",
+        "freshness": "fresh",
+        "evidence": [
+          {
+            "kind": "inferred",
+            "authority": "inferred",
+            "freshness": "fresh",
+            "repository": "$REPOSITORY_ID",
+            "path": "store/store.go",
+            "symbol": "Delete",
+            "revision": "750df12934d8e702586757dd3ef130adca703234-dirty-d350a94360bf56fc5427eb0175429b1ef7073fa095840097a60f51685be56809"
+          }
+        ]
+      },
+      {
+        "id": "proposal:go:store/store.go#Get@9",
+        "title": "Remove unreferenced Get",
+        "summary": "--- a/store/store.go\n+++ b/store/store.go\n@@ -6,6 +6,4 @@\n \n func Put(key string) { values[key] = true }\n \n-func Get(key string) bool { return values[key] }\n-\n func Delete(key string) { _ = key }\n",
+        "score": 1,
+        "path": "store/store.go",
+        "symbol": "Get",
+        "authority": "inferred",
+        "freshness": "fresh",
+        "evidence": [
+          {
+            "kind": "inferred",
+            "authority": "inferred",
+            "freshness": "fresh",
+            "repository": "$REPOSITORY_ID",
+            "path": "store/store.go",
+            "symbol": "Get",
+            "revision": "750df12934d8e702586757dd3ef130adca703234-dirty-d350a94360bf56fc5427eb0175429b1ef7073fa095840097a60f51685be56809"
+          }
+        ]
+      },
+      {
+        "id": "proposal:go:store/store_test.go#TestPut@5",
+        "title": "Remove unreferenced TestPut",
+        "summary": "--- a/store/store_test.go\n+++ b/store/store_test.go\n@@ -1,5 +1,3 @@\n package store\n \n import \"testing\"\n-\n-func TestPut(t *testing.T) { Put(\"k\") }\n",
+        "score": 1,
+        "path": "store/store_test.go",
+        "symbol": "TestPut",
+        "authority": "inferred",
+        "freshness": "fresh",
+        "evidence": [
+          {
+            "kind": "inferred",
+            "authority": "inferred",
+            "freshness": "fresh",
+            "repository": "$REPOSITORY_ID",
+            "path": "store/store_test.go",
+            "symbol": "TestPut",
+            "revision": "750df12934d8e702586757dd3ef130adca703234-dirty-d350a94360bf56fc5427eb0175429b1ef7073fa095840097a60f51685be56809"
+          }
+        ]
+      }
+    ],
+    "page": {
+      "limit": 20,
+      "returned": 4,
+      "total": 4,
+      "has_more": false
+    },
+    "provenance": {
+      "source": "snapshot",
+      "provider": "builtin",
+      "revision": "750df12934d8e702586757dd3ef130adca703234-dirty-d350a94360bf56fc5427eb0175429b1ef7073fa095840097a60f51685be56809",
+      "authority": "inferred",
+      "freshness": "fresh"
+    }
+  },
+  "_meta": {
+    "indexed_revision": "750df12934d8e702586757dd3ef130adca703234-dirty-d350a94360bf56fc5427eb0175429b1ef7073fa095840097a60f51685be56809",
+    "live_head": "750df12934d8e702586757dd3ef130adca703234",
+    "stale": false,
+    "index_age_seconds": 0,
+    "timing_ms": 0,
+    "evidence_basis": "snapshot"
+  }
+}

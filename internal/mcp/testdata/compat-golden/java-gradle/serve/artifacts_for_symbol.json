@@ -1,0 +1,11 @@
+{
+  "artifacts": [
+    {
+      "id": "OKF-0000000C0J01",
+      "path": "canon/store.md",
+      "title": "Store Decision",
+      "type": "decision"
+    }
+  ],
+  "symbol": "src/main/java/com/acme/store/Store.java"
+}
