@@ -64,6 +64,10 @@ type Packed struct {
 	Body     string    `json:"body"`
 	Tokens   int       `json:"tokens"`
 	Citation *Citation `json:"citation,omitempty"`
+	// Path and SHA256 locate the item's file and its loaded bytes, for a
+	// context manifest (OKF-GRGF6NN9NVWE REQ-1101).
+	Path   string `json:"-"`
+	SHA256 string `json:"-"`
 }
 
 // Result is the assembled context.
@@ -96,6 +100,7 @@ func Assemble(s *store.Store, query string, opts Options) Result {
 		p := Packed{
 			ID: h.Item.ID, Title: h.Item.Title, Type: h.Item.Type,
 			Tier: h.Item.Tier.String(), Score: h.Score, Body: body, Tokens: toks,
+			Path: h.Item.Path, SHA256: h.Item.SHA256,
 		}
 		if h.Item.Tier == store.TierCanon {
 			p.Citation = &Citation{ID: h.Item.ID, Path: h.Item.Path, Type: h.Item.Type, Status: h.Item.Status}

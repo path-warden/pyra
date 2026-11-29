@@ -342,6 +342,27 @@ Intelligence tool results are kept within a response budget of `--max-result-cha
 
 `count` is how many entries of that list were removed. `retry` is the original arguments plus `offset`, `limit`, and `shed_class`, and is sized so the retried response fits the budget. `shed_class` makes `offset` and `limit` page only that list; the other lists keep their normal first window. To retrieve all `count` entries, call the tool again with `retry`, then keep advancing `offset` by `limit`. Every intelligence tool that pages accepts `offset` and `shed_class`. Without `shed_class`, `offset` skips entries of `items` and of the tool's shed-able `data` lists together. A `field:` omission records an elided string and has no `retry`; read the source directly (for example with `source` or `outline`). The legacy authority, code-intelligence, and Reference tools keep their existing `--max-result-chars` truncation.
 
+#### Context manifest
+
+With `--context-manifest`, each intelligence result lists the sources it drew from in `_meta.sources`, so a pipeline can record what an agent's context came from. This works on stdio and on the HTTP `/mcp` face:
+
+```bash
+pyra serve . --mcp --context-manifest
+```
+
+```json
+"sources": [
+  {"kind": "file", "path": "internal/store/store.go", "revision": "750df12934d8e702586757dd3ef130adca703234", "sha256": "9f2c…"}
+]
+```
+
+- A file is a source when an item, its evidence, or a symbol ID cites it. A directory target and a workspace member's root are not files, so they are not listed. The list is built before the response budget sheds entries, so it also names the files of entries that `_meta.omitted` counts.
+- A tool that answers from the index gives each file the index's revision and the SHA-256 of the content it indexed. The five tools above, and a refactoring patch, analyze the working tree instead, so their files get the working tree's revision and each file's current SHA-256. A revision that ends in `-dirty-…` means the tree had uncommitted changes.
+- A `repo=all` result lists files from several workspace members and names each file's member in `repository`.
+- `get_context` and `get_health` return a result without `_meta`, so with the flag they gain a top-level `sources` list. In the Canon context pack, a Canon artifact is a source of kind `canon` with its `artifact_id`, and a Reference document is of kind `reference`. Both carry the working tree's revision when the server loaded the store, and the SHA-256 of the bytes it loaded.
+
+Without the flag, every result is unchanged.
+
 #### Tool profiles
 
 Tool profiles choose which intelligence tools the stdio MCP server registers:
@@ -943,7 +964,7 @@ Context hooks never block, deny, or rewrite a tool call. Claude Code and Codex r
 | Command | Purpose |
 |---|---|
 | `pyra rebuild [store]` | Regenerate derived indexes (full-text search + relationship graph) from the Markdown source of truth. |
-| `pyra serve <store>` | Serve authority and repository intelligence. Stdio MCP is the default (`--mcp`); `--tools` selects the intelligence [tool profile](#tool-profiles) and `--max-result-chars` sets the [response budget](#change-risk-blast-radius-and-graph-queries). HTTP uses `--http`, `--listen`, and required `--auth-token-env`; non-loopback HTTP additionally requires `--tls-cert` and `--tls-key`. |
+| `pyra serve <store>` | Serve authority and repository intelligence. Stdio MCP is the default (`--mcp`); `--tools` selects the intelligence [tool profile](#tool-profiles), `--max-result-chars` sets the [response budget](#change-risk-blast-radius-and-graph-queries), and `--context-manifest` lists each result's [sources](#context-manifest). HTTP uses `--http`, `--listen`, and required `--auth-token-env`; non-loopback HTTP additionally requires `--tls-cert` and `--tls-key`. |
 | `pyra export [store]` | Export Reference knowledge for scale-out (documents/graph). |
 | `pyra demo` | Run an offline demo with a bundled example. |
 

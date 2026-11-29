@@ -35,6 +35,11 @@ const RepoAll = "all"
 // handled=false means the caller should run the single-repository path: the
 // tool is not workspace-capable, or `repo` is empty or names this repository.
 func CallTool(ctx context.Context, root string, spec intelligence.ToolSpec, args map[string]any, open Opener) (intelligence.ToolEnvelope, bool, error) {
+	return CallToolWith(ctx, root, spec, args, open, intelligence.CallOptions{})
+}
+
+// CallToolWith is CallTool with the server's call options.
+func CallToolWith(ctx context.Context, root string, spec intelligence.ToolSpec, args map[string]any, open Opener, opts intelligence.CallOptions) (intelligence.ToolEnvelope, bool, error) {
 	if !spec.Workspace {
 		return intelligence.ToolEnvelope{}, false, nil
 	}
@@ -68,7 +73,7 @@ func CallTool(ctx context.Context, root string, spec intelligence.ToolSpec, args
 		if err != nil {
 			return intelligence.ToolEnvelope{}, true, intelligence.NewError("unavailable", intelligence.OpQuery, err, "workspace member %q is unavailable", repo)
 		}
-		env, err := intelligence.CallTool(ctx, backend, rc.Path, spec, rest)
+		env, err := intelligence.CallToolWith(ctx, backend, rc.Path, spec, rest, opts)
 		for i := range env.Result.Items {
 			env.Result.Items[i].Repository = repo
 		}
@@ -147,8 +152,62 @@ func CallTool(ctx context.Context, root string, spec intelligence.ToolSpec, args
 		res.Page.Returned, res.Page.HasMore = len(res.Items), len(res.Items) < total
 	}
 	res.Provenance = intelligence.Provenance{Source: "workspace", Provider: "builtin", Authority: intelligence.AuthorityInferred, Freshness: intelligence.FreshnessFresh}
-	meta := intelligence.ToolMeta{EvidenceBasis: intelligence.BasisWorkspace, IgnoredArguments: ignored, TimingMS: time.Since(started).Milliseconds()}
+	meta := intelligence.ToolMeta{EvidenceBasis: intelligence.BasisWorkspace, IgnoredArguments: ignored}
+	if opts.Sources {
+		if meta.Sources, err = memberSources(ctx, m, spec, res); err != nil {
+			return intelligence.ToolEnvelope{}, true, err
+		}
+	}
+	meta.TimingMS = time.Since(started).Milliseconds()
 	return intelligence.ToolEnvelope{Result: res, Meta: meta}, true, nil
+}
+
+// memberSources lists the files a repo=all result cites, member by member
+// (OKF-GRGF6NN9NVWE REQ-1101, design 3.10). An evidence entry belongs to the
+// member it names, else to its item's member. A federated search answers from
+// each member's index; every other repo=all tool reads the members' working
+// trees.
+func memberSources(ctx context.Context, m Manifest, spec intelligence.ToolSpec, res intelligence.QueryResult) ([]intelligence.SourceRef, error) {
+	byMember := map[string]*intelligence.QueryResult{}
+	cite := func(member string, item intelligence.QueryItem) {
+		if _, ok := m.member(member); !ok {
+			return
+		}
+		if byMember[member] == nil {
+			byMember[member] = &intelligence.QueryResult{}
+		}
+		byMember[member].Items = append(byMember[member].Items, item)
+	}
+	for _, it := range res.Items {
+		cite(it.Repository, intelligence.QueryItem{Path: it.Path, Symbol: it.Symbol})
+		for _, ev := range it.Evidence {
+			member := it.Repository
+			if _, ok := m.member(ev.Repository); ok {
+				member = ev.Repository
+			}
+			cite(member, intelligence.QueryItem{Path: ev.Path, Symbol: ev.Symbol})
+		}
+	}
+	var out []intelligence.SourceRef
+	for member, cited := range byMember {
+		rc, _ := m.member(member)
+		paths := intelligence.CitedPaths(*cited)
+		var src []intelligence.SourceRef
+		var err error
+		if spec.Name == "search_codebase" {
+			src, err = intelligence.IndexedSources(ctx, rc.Path, paths)
+		} else {
+			src, err = intelligence.WorkingTreeSources(rc.Path, "", paths)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("context manifest: member %s: %w", member, err)
+		}
+		for i := range src {
+			src[i].Repository = member
+		}
+		out = append(out, src...)
+	}
+	return intelligence.SortSources(out), nil
 }
 
 func (m Manifest) member(name string) (RepositoryConfig, bool) {

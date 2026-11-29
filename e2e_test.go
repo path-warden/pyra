@@ -993,7 +993,7 @@ func treeDigest(t *testing.T, root string) string {
 // mcpOneCall starts an MCP stdio server, initializes it, calls one tool, and
 // checks that the server answered and then exited cleanly when its input
 // closed.
-func mcpOneCall(t *testing.T, env, args []string, tool string, arguments map[string]any) {
+func mcpOneCall(t *testing.T, env, args []string, tool string, arguments map[string]any) string {
 	t.Helper()
 	cmd := exec.Command(testBinaryPath, args...)
 	cmd.Env = env
@@ -1036,6 +1036,32 @@ func mcpOneCall(t *testing.T, env, args []string, tool string, arguments map[str
 	}
 	if !strings.Contains(stdout.String(), `"id":2`) || strings.Contains(stdout.String(), `"isError":true`) {
 		t.Fatalf("no successful answer to %s:\n%s\nstderr:\n%s", tool, stdout.String(), stderr.String())
+	}
+	return stdout.String()
+}
+
+// TestContextManifestThroughTheCLI (OKF-GRGF6NN9NVWE REQ-1101, REQ-1104):
+// `pyra serve --context-manifest` lists the sources of an intelligence result,
+// and `pyra serve` without it lists none.
+func TestContextManifestThroughTheCLI(t *testing.T) {
+	testkit.HermeticGit(t)
+	root := testkit.CompatGoRepo(t)
+	env := append(os.Environ(), "PYRA_STATE_DIR="+t.TempDir())
+	cmd := exec.Command(testBinaryPath, "intel", "init", "--root", root)
+	cmd.Env = env
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("intel init: %v\n%s", err, out)
+	}
+	for _, manifest := range []bool{false, true} {
+		args := []string{"serve", root}
+		if manifest {
+			args = append(args, "--context-manifest")
+		}
+		// The tool result is a JSON string inside the JSON-RPC answer.
+		out := mcpOneCall(t, env, args, "search_codebase", map[string]any{"query": "Put"})
+		if got := strings.Contains(out, `\"sources\": [`) && strings.Contains(out, `\"path\": \"store/store.go\"`); got != manifest {
+			t.Errorf("%v: result lists sources = %v, want %v\n%s", args, got, manifest, out)
+		}
 	}
 }
 

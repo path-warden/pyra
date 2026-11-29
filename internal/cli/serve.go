@@ -31,6 +31,7 @@ func init() {
 	serveCmd.Flags().String("tls-key", "", "TLS private key for HTTP transport")
 	serveCmd.Flags().String("auth-token-env", "", "Environment variable containing the HTTP bearer token")
 	serveCmd.Flags().String("tools", "", "Intelligence tool profile: default, lean, or all (overrides mcp.tools.profile)")
+	serveCmd.Flags().Bool("context-manifest", false, contextManifestUsage)
 	mcpCmd := &cobra.Command{
 		Use:   "mcp <bundle>",
 		Short: "Serve an OKF bundle via MCP stdio",
@@ -47,10 +48,14 @@ func init() {
 	mcpCmd.Flags().String("tls-key", "", "TLS private key for HTTP transport")
 	mcpCmd.Flags().String("auth-token-env", "", "Environment variable containing the HTTP bearer token")
 	mcpCmd.Flags().String("tools", "", "Intelligence tool profile: default, lean, or all (overrides mcp.tools.profile)")
+	mcpCmd.Flags().Bool("context-manifest", false, contextManifestUsage)
 }
+
+const contextManifestUsage = "List each source of an intelligence or Canon context result, with its revision and SHA-256"
 
 func runServe(cmd *cobra.Command, args []string) error {
 	httpMode, _ := cmd.Flags().GetBool("http")
+	contextManifest, _ := cmd.Flags().GetBool("context-manifest")
 	if httpMode {
 		listen, _ := cmd.Flags().GetString("listen")
 		envName, _ := cmd.Flags().GetString("auth-token-env")
@@ -67,7 +72,7 @@ func runServe(cmd *cobra.Command, args []string) error {
 		if err != nil {
 			return err
 		}
-		server, err := httpapi.NewServer(httpapi.Config{Repository: repo, Root: args[0], Addr: listen, AuthToken: token, TLSCertFile: cert, TLSKeyFile: key, OpenRepository: func(root string) (intelligence.Repository, error) { return newIntelRepository(root) }})
+		server, err := httpapi.NewServer(httpapi.Config{Repository: repo, Root: args[0], Addr: listen, AuthToken: token, TLSCertFile: cert, TLSKeyFile: key, OpenRepository: func(root string) (intelligence.Repository, error) { return newIntelRepository(root) }, ContextManifest: contextManifest})
 		if err != nil {
 			return err
 		}
@@ -84,7 +89,7 @@ func runServe(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("only MCP transport is supported")
 	}
 
-	server, err := newStdioServer(bundleDir, name, maxResultChars, tools)
+	server, err := newStdioServerWith(mcp.ServerOptions{BundleDir: bundleDir, Name: name, MaxResultChars: maxResultChars, ToolProfile: tools, ContextManifest: contextManifest})
 	if err != nil {
 		color.Red("Error: %s", err.Error())
 		return err
@@ -94,16 +99,17 @@ func runServe(cmd *cobra.Command, args []string) error {
 }
 
 func newStdioServer(bundleDir, name string, maxResultChars int, tools string) (*mcp.Server, error) {
-	repo, err := newIntelRepository(bundleDir)
+	return newStdioServerWith(mcp.ServerOptions{BundleDir: bundleDir, Name: name, MaxResultChars: maxResultChars, ToolProfile: tools})
+}
+
+// newStdioServerWith opens the intelligence backend of opts.BundleDir and of
+// workspace members, and builds the stdio server.
+func newStdioServerWith(opts mcp.ServerOptions) (*mcp.Server, error) {
+	repo, err := newIntelRepository(opts.BundleDir)
 	if err != nil {
 		return nil, err
 	}
-	return mcp.NewServer(mcp.ServerOptions{
-		BundleDir:      bundleDir,
-		Name:           name,
-		MaxResultChars: maxResultChars,
-		ToolProfile:    tools,
-		Repository:     repo,
-		OpenRepository: func(root string) (intelligence.Repository, error) { return newIntelRepository(root) },
-	})
+	opts.Repository = repo
+	opts.OpenRepository = func(root string) (intelligence.Repository, error) { return newIntelRepository(root) }
+	return mcp.NewServer(opts)
 }
