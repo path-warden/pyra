@@ -39,6 +39,14 @@ type CallOptions struct {
 	Sources bool
 }
 
+// SourcedResult is a query result that has no _meta envelope, followed by its
+// sources: get_context, get_health, and get_dead_code under
+// `--context-manifest` (design 3.10).
+type SourcedResult struct {
+	QueryResult
+	Sources []SourceRef `json:"sources,omitempty"`
+}
+
 const sourceLiveAnalysis = "live_analysis"
 
 // ResultSources lists the files res cites in the repository at root, in path

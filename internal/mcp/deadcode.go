@@ -23,7 +23,7 @@ func (s *Server) handleGetDeadCode(ctx context.Context, r mcp.CallToolRequest) (
 		if err != nil {
 			return nil, err
 		}
-		return s.jsonResult(result)
+		return s.indexResult(ctx, result)
 	}
 	g := s.graphIndex()
 	if g == nil {

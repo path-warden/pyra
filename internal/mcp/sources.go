@@ -16,15 +16,8 @@ import (
 // (OKF-GRGF6NN9NVWE REQ-1101, design 3.10). Without the flag nothing here
 // runs, and every result is byte-identical to the output before it (REQ-1104).
 
-// sourcedResult is a get_context or get_health result answered from the
-// index, which has no _meta, followed by its sources.
-type sourcedResult struct {
-	intelligence.QueryResult
-	Sources []intelligence.SourceRef `json:"sources,omitempty"`
-}
-
-// indexResult serializes a legacy tool's index-backed result, with its
-// sources under --context-manifest.
+// indexResult serializes a legacy tool's index-backed result (get_context,
+// get_health, get_dead_code), with its sources under --context-manifest.
 func (s *Server) indexResult(ctx context.Context, res intelligence.QueryResult) (*mcp.CallToolResult, error) {
 	if !s.contextManifest {
 		return s.jsonResult(res)
@@ -33,7 +26,7 @@ func (s *Server) indexResult(ctx context.Context, res intelligence.QueryResult) 
 	if err != nil {
 		return nil, err
 	}
-	return s.jsonResult(sourcedResult{QueryResult: res, Sources: src})
+	return s.jsonResult(intelligence.SourcedResult{QueryResult: res, Sources: src})
 }
 
 // packSources lists the Canon and Reference items of a context pack, each with

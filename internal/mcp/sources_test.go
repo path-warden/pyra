@@ -144,8 +144,9 @@ func TestContextManifestLiveToolsReadTheWorkingTree(t *testing.T) {
 	}
 }
 
-// TestContextManifestOnIndexBackedLegacyTools: get_context and get_health
-// return a result without _meta, so their sources are a top-level list.
+// TestContextManifestOnIndexBackedLegacyTools: get_context, get_health, and
+// get_dead_code return a result without _meta, so their sources are a
+// top-level list.
 func TestContextManifestOnIndexBackedLegacyTools(t *testing.T) {
 	testkit.HermeticGit(t)
 	root := testkit.CompatGoRepo(t)
@@ -157,6 +158,7 @@ func TestContextManifestOnIndexBackedLegacyTools(t *testing.T) {
 	}{
 		{"get_context", map[string]any{"query": "store"}},
 		{"get_health", map[string]any{}},
+		{"get_dead_code", map[string]any{}},
 	} {
 		t.Run(c.tool, func(t *testing.T) {
 			var got struct {
@@ -234,6 +236,7 @@ func TestContextManifestOffByDefault(t *testing.T) {
 		{s, "generate_refactoring_code", map[string]any{"plan_id": "proposal:go:store/store.go#Delete@11"}},
 		{s, "get_context", map[string]any{"query": "store"}},
 		{s, "get_health", map[string]any{}},
+		{s, "get_dead_code", map[string]any{}},
 		{canon, "get_context", map[string]any{"query": "store"}},
 	} {
 		if text := callCompatTool(t, c.server, c.tool, c.args); strings.Contains(text, `"sources":`) {
