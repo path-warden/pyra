@@ -1,0 +1,13 @@
+{
+  "error": {
+    "code": "index_too_old",
+    "message": "the index was built from 750df12934d8e702586757dd3ef130adca703234-dirty-d350a94360bf56fc5427eb0175429b1ef7073fa095840097a60f51685be56809, which is not the working tree; run `pyra intel update`",
+    "max_index_age_seconds": 3600
+  },
+  "_meta": {
+    "indexed_revision": "750df12934d8e702586757dd3ef130adca703234-dirty-d350a94360bf56fc5427eb0175429b1ef7073fa095840097a60f51685be56809",
+    "live_head": "750df12934d8e702586757dd3ef130adca703234",
+    "stale": true,
+    "index_age_seconds": 0
+  }
+}

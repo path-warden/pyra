@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"testing"
 
+	"github.com/chasedputnam/pyra/internal/intelligence"
 	"github.com/chasedputnam/pyra/internal/rulecatalog"
 )
 
@@ -27,10 +28,13 @@ func TestRulesJSON(t *testing.T) {
 
 // TestGoldenCodesAreCatalogued cross-checks the catalog against real output:
 // every code in the gate and change-risk goldens is listed, with the severity
-// the gate gave it under the default policy (REQ-401, REQ-402).
+// the gate gave it under the default policy (REQ-401, REQ-402). Intelligence
+// API error codes, such as the index_too_old refusal that an MCP golden pins,
+// are a separate namespace (design 3.6) and are not rules.
 func TestGoldenCodesAreCatalogued(t *testing.T) {
 	pair := regexp.MustCompile(`"severity": "(error|warning)",\s*"code": "([^"]+)"`)
 	code := regexp.MustCompile(`"(?:code|Code)": "([^"]+)"`)
+	notRules := map[string]bool{intelligence.CodeIndexTooOld: true}
 	checked := 0
 	for _, dir := range []string{"testdata/compat-golden", "testdata/gate-golden", "../mcp/testdata/compat-golden"} {
 		_ = filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
@@ -42,6 +46,9 @@ func TestGoldenCodesAreCatalogued(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, m := range code.FindAllSubmatch(data, -1) {
+				if notRules[string(m[1])] {
+					continue
+				}
 				checked++
 				if _, ok := rulecatalog.Lookup(string(m[1])); !ok {
 					t.Errorf("%s: code %q is not in the rule catalog", p, m[1])

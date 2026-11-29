@@ -1,0 +1,123 @@
+{
+  "operation": "query",
+  "items": [
+    {
+      "id": "dead:go:app/app.go#Run@6",
+      "title": "Run",
+      "summary": "no incoming graph references",
+      "score": 0.25,
+      "path": "app/app.go",
+      "symbol": "Run",
+      "authority": "inferred",
+      "freshness": "fresh",
+      "evidence": [
+        {
+          "kind": "inferred",
+          "authority": "inferred",
+          "freshness": "fresh",
+          "repository": "$REPOSITORY_ID",
+          "path": "app/app.go",
+          "symbol": "Run",
+          "revision": "750df12934d8e702586757dd3ef130adca703234-dirty-d350a94360bf56fc5427eb0175429b1ef7073fa095840097a60f51685be56809"
+        }
+      ]
+    },
+    {
+      "id": "dead:go:store/config.go#Capacity@4",
+      "title": "Capacity",
+      "summary": "no incoming graph references",
+      "score": 0.25,
+      "path": "store/config.go",
+      "symbol": "Capacity",
+      "authority": "inferred",
+      "freshness": "fresh",
+      "evidence": [
+        {
+          "kind": "inferred",
+          "authority": "inferred",
+          "freshness": "fresh",
+          "repository": "$REPOSITORY_ID",
+          "path": "store/config.go",
+          "symbol": "Capacity",
+          "revision": "750df12934d8e702586757dd3ef130adca703234-dirty-d350a94360bf56fc5427eb0175429b1ef7073fa095840097a60f51685be56809"
+        }
+      ]
+    },
+    {
+      "id": "dead:go:store/store.go#Delete@11",
+      "title": "Delete",
+      "summary": "no incoming graph references",
+      "score": 0.25,
+      "path": "store/store.go",
+      "symbol": "Delete",
+      "authority": "inferred",
+      "freshness": "fresh",
+      "evidence": [
+        {
+          "kind": "inferred",
+          "authority": "inferred",
+          "freshness": "fresh",
+          "repository": "$REPOSITORY_ID",
+          "path": "store/store.go",
+          "symbol": "Delete",
+          "revision": "750df12934d8e702586757dd3ef130adca703234-dirty-d350a94360bf56fc5427eb0175429b1ef7073fa095840097a60f51685be56809"
+        }
+      ]
+    },
+    {
+      "id": "dead:go:store/store.go#Get@9",
+      "title": "Get",
+      "summary": "no incoming graph references",
+      "score": 0.25,
+      "path": "store/store.go",
+      "symbol": "Get",
+      "authority": "inferred",
+      "freshness": "fresh",
+      "evidence": [
+        {
+          "kind": "inferred",
+          "authority": "inferred",
+          "freshness": "fresh",
+          "repository": "$REPOSITORY_ID",
+          "path": "store/store.go",
+          "symbol": "Get",
+          "revision": "750df12934d8e702586757dd3ef130adca703234-dirty-d350a94360bf56fc5427eb0175429b1ef7073fa095840097a60f51685be56809"
+        }
+      ]
+    },
+    {
+      "id": "dead:go:store/store_test.go#TestPut@5",
+      "title": "TestPut",
+      "summary": "no incoming graph references",
+      "score": 0.25,
+      "path": "store/store_test.go",
+      "symbol": "TestPut",
+      "authority": "inferred",
+      "freshness": "fresh",
+      "evidence": [
+        {
+          "kind": "inferred",
+          "authority": "inferred",
+          "freshness": "fresh",
+          "repository": "$REPOSITORY_ID",
+          "path": "store/store_test.go",
+          "symbol": "TestPut",
+          "revision": "750df12934d8e702586757dd3ef130adca703234-dirty-d350a94360bf56fc5427eb0175429b1ef7073fa095840097a60f51685be56809"
+        }
+      ]
+    }
+  ],
+  "page": {
+    "limit": 20,
+    "returned": 5,
+    "total": 5,
+    "has_more": false
+  },
+  "provenance": {
+    "source": "snapshot",
+    "provider": "builtin",
+    "revision": "750df12934d8e702586757dd3ef130adca703234-dirty-d350a94360bf56fc5427eb0175429b1ef7073fa095840097a60f51685be56809",
+    "authority": "inferred",
+    "freshness": "fresh"
+  }
+}

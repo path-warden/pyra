@@ -1,0 +1,77 @@
+{
+  "result": {
+    "operation": "query",
+    "items": [
+      {
+        "id": "path:go:app/app.go#Run@6",
+        "title": "go:app/app.go#Run@6",
+        "summary": "dependency path step 1/2",
+        "score": 1,
+        "symbol": "go:app/app.go#Run@6",
+        "authority": "inferred",
+        "freshness": "fresh",
+        "evidence": [
+          {
+            "kind": "measured",
+            "authority": "inferred",
+            "freshness": "fresh",
+            "repository": "$REPOSITORY_ID",
+            "symbol": "go:app/app.go#Run@6",
+            "revision": "750df12934d8e702586757dd3ef130adca703234-dirty-d350a94360bf56fc5427eb0175429b1ef7073fa095840097a60f51685be56809"
+          }
+        ]
+      },
+      {
+        "id": "path:go:store/store.go#Put@7",
+        "title": "go:store/store.go#Put@7",
+        "summary": "dependency path step 2/2",
+        "score": 1,
+        "symbol": "go:store/store.go#Put@7",
+        "authority": "inferred",
+        "freshness": "fresh",
+        "evidence": [
+          {
+            "kind": "measured",
+            "authority": "inferred",
+            "freshness": "fresh",
+            "repository": "$REPOSITORY_ID",
+            "symbol": "go:store/store.go#Put@7",
+            "revision": "750df12934d8e702586757dd3ef130adca703234-dirty-d350a94360bf56fc5427eb0175429b1ef7073fa095840097a60f51685be56809"
+          }
+        ]
+      }
+    ],
+    "data": {
+      "from": "Run",
+      "to": "Put",
+      "found": true,
+      "path": [
+        "go:app/app.go#Run@6",
+        "go:store/store.go#Put@7"
+      ],
+      "termination": "reached_target",
+      "min_confidence": 0.5
+    },
+    "page": {
+      "limit": 20,
+      "returned": 2,
+      "total": 2,
+      "has_more": false
+    },
+    "provenance": {
+      "source": "live_analysis",
+      "provider": "builtin",
+      "revision": "750df12934d8e702586757dd3ef130adca703234-dirty-d350a94360bf56fc5427eb0175429b1ef7073fa095840097a60f51685be56809",
+      "authority": "inferred",
+      "freshness": "fresh"
+    }
+  },
+  "_meta": {
+    "indexed_revision": "750df12934d8e702586757dd3ef130adca703234-dirty-d350a94360bf56fc5427eb0175429b1ef7073fa095840097a60f51685be56809",
+    "live_head": "750df12934d8e702586757dd3ef130adca703234",
+    "stale": false,
+    "index_age_seconds": 0,
+    "timing_ms": 0,
+    "evidence_basis": "live_graph"
+  }
+}

@@ -1,0 +1,159 @@
+{
+  "result": {
+    "operation": "query",
+    "items": [
+      {
+        "id": "risk:src/main/java/com/acme/store/Store.java",
+        "title": "src/main/java/com/acme/store/Store.java",
+        "summary": "hotspot=0.27 owner=Pyra Fixture bus_factor=1 dependents=2 prior_fixes=0 test_gap=tested",
+        "score": 0.269317534,
+        "path": "src/main/java/com/acme/store/Store.java",
+        "authority": "inferred",
+        "freshness": "fresh",
+        "evidence": [
+          {
+            "kind": "measured",
+            "authority": "inferred",
+            "freshness": "fresh",
+            "repository": "$REPOSITORY_ID",
+            "path": "src/main/java/com/acme/store/Store.java",
+            "revision": "bfa33fd1955890a2e0a7a2cfcb4f809abcaf49a2-dirty-c760db6fc915d647c7b77b5dae7006cb6c8115053e47a519e27d4f4f9df0a0d7"
+          }
+        ]
+      },
+      {
+        "id": "risk:src/main/java/com/acme/store",
+        "title": "src/main/java/com/acme/store",
+        "summary": "hotspot=0.30 owner=Pyra Fixture bus_factor=1 dependents=2 prior_fixes=0 test_gap=untested",
+        "score": 0.304328670,
+        "path": "src/main/java/com/acme/store",
+        "authority": "inferred",
+        "freshness": "fresh",
+        "evidence": [
+          {
+            "kind": "measured",
+            "authority": "inferred",
+            "freshness": "fresh",
+            "repository": "$REPOSITORY_ID",
+            "path": "src/main/java/com/acme/store",
+            "revision": "bfa33fd1955890a2e0a7a2cfcb4f809abcaf49a2-dirty-c760db6fc915d647c7b77b5dae7006cb6c8115053e47a519e27d4f4f9df0a0d7"
+          }
+        ]
+      }
+    ],
+    "data": [
+      {
+        "target": "src/main/java/com/acme/store/Store.java",
+        "resolved": true,
+        "signals": {
+          "hotspot": 0.269317534,
+          "owner": "Pyra Fixture",
+          "owner_share": 1,
+          "bus_factor": 1,
+          "dependents": 2,
+          "co_change": [
+            {
+              "path": "src/main/java/com/acme/store/StoreConfig.java",
+              "count": 8
+            },
+            {
+              "path": ".gitignore",
+              "count": 1
+            },
+            {
+              "path": "README.md",
+              "count": 1
+            },
+            {
+              "path": "build.gradle",
+              "count": 1
+            },
+            {
+              "path": "canon/store.md",
+              "count": 1
+            },
+            {
+              "path": "settings.gradle",
+              "count": 1
+            },
+            {
+              "path": "src/main/java/com/acme/app/App.java",
+              "count": 1
+            },
+            {
+              "path": "src/test/java/com/acme/store/StoreTest.java",
+              "count": 1
+            }
+          ],
+          "prior_fixes": 0,
+          "test_gap": "tested"
+        }
+      },
+      {
+        "target": "src/main/java/com/acme/store",
+        "resolved": true,
+        "files": 2,
+        "signals": {
+          "hotspot": 0.304328670,
+          "owner": "Pyra Fixture",
+          "owner_share": 1,
+          "bus_factor": 1,
+          "dependents": 2,
+          "co_change": [
+            {
+              "path": ".gitignore",
+              "count": 2
+            },
+            {
+              "path": "README.md",
+              "count": 2
+            },
+            {
+              "path": "build.gradle",
+              "count": 2
+            },
+            {
+              "path": "canon/store.md",
+              "count": 2
+            },
+            {
+              "path": "settings.gradle",
+              "count": 2
+            },
+            {
+              "path": "src/main/java/com/acme/app/App.java",
+              "count": 2
+            },
+            {
+              "path": "src/test/java/com/acme/store/StoreTest.java",
+              "count": 2
+            }
+          ],
+          "prior_fixes": 0,
+          "test_gap": "untested"
+        }
+      }
+    ],
+    "page": {
+      "limit": 20,
+      "returned": 2,
+      "total": 2,
+      "has_more": false
+    },
+    "provenance": {
+      "source": "live_analysis",
+      "provider": "builtin",
+      "revision": "bfa33fd1955890a2e0a7a2cfcb4f809abcaf49a2-dirty-c760db6fc915d647c7b77b5dae7006cb6c8115053e47a519e27d4f4f9df0a0d7",
+      "authority": "inferred",
+      "freshness": "fresh"
+    }
+  },
+  "_meta": {
+    "indexed_revision": "bfa33fd1955890a2e0a7a2cfcb4f809abcaf49a2-dirty-c760db6fc915d647c7b77b5dae7006cb6c8115053e47a519e27d4f4f9df0a0d7",
+    "live_head": "bfa33fd1955890a2e0a7a2cfcb4f809abcaf49a2",
+    "stale": false,
+    "index_age_seconds": 0,
+    "timing_ms": 0,
+    "evidence_basis": "mixed"
+  }
+}
