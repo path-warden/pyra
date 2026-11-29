@@ -228,6 +228,15 @@ The checksums detect a damaged or partial copy, not a forgery: anyone who can wr
 directory can write a consistent snapshot of other content. Import only snapshots that your own
 pipeline built from a branch you protect.
 
+After an import, the next `pyra intel update` with no paths brings the snapshot up to the working
+tree without indexing everything again. It hashes each file the index would cover and re-indexes
+only the files whose content differs from the snapshot, the files the snapshot lacks, and the
+files that are gone. Relationships are rebuilt for the whole repository. The result is the same
+index that a full rebuild of the working tree gives. When a `.gitignore` changed, or the snapshot
+is missing or from another Pyra version, the update rebuilds in full. Either way, the update ends
+the import's effect: the update after it rebuilds in full, as without an import. `intel update
+<paths>` re-indexes only those paths and leaves the next update incremental.
+
 `pyra intel delete` and `pyra intel uninstall` preview their changes by default. Pass `--apply` only after reviewing the plan. Neither command removes Canon.
 
 ### Knowledge, analysis, coverage, and security

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -23,6 +24,9 @@ import (
 )
 
 const intelligenceToolVersion = "pyra-intelligence/1"
+
+// extractHook, when a test sets it, is called with each file Refresh extracts.
+var extractHook func(rel string)
 
 type RepositoryBackend struct {
 	root     string
@@ -83,9 +87,28 @@ func (r *RepositoryBackend) Refresh(ctx context.Context, req RefreshRequest) (Re
 		}
 	}
 	var old indexing.Snapshot
-	if !req.Full && len(req.Paths) > 0 {
-		// A legacy snapshot's edges carry no resolution metadata, so an
-		// incremental refresh of one rebuilds every edge instead.
+	changed := append([]string(nil), req.Paths...)
+	_, imported := r.store.ImportedRevision()
+	switch {
+	case req.Full:
+	case len(changed) == 0 && imported:
+		// After an import, a no-path update brings the snapshot to the working
+		// tree by re-extracting only the files whose content differs from it
+		// (OKF-GRGF6NN9NVWE REQ-1004, design 3.9). A snapshot it cannot build on
+		// gets a full rebuild.
+		if x, e := r.store.Read(ctx); e == nil && !x.Legacy && x.Tool == intelligenceToolVersion {
+			diff, rebuild, e := r.changedSince(ctx, x)
+			if e != nil {
+				return z, e
+			}
+			if !rebuild {
+				old = x
+				changed = append(make([]string, 0, len(diff)), diff...)
+			}
+		}
+	case len(changed) > 0:
+		// A legacy snapshot's edges carry no resolution metadata; edges are
+		// rebuilt below in any case.
 		if x, e := r.store.Read(ctx); e == nil && !x.Legacy {
 			old = x
 		}
@@ -95,12 +118,9 @@ func (r *RepositoryBackend) Refresh(ctx context.Context, req RefreshRequest) (Re
 	// mutate the caller's previously-read snapshot.
 	files := append([]indexing.FileFact(nil), old.Files...)
 	syms := append([]indexing.SymbolFact(nil), old.Symbols...)
-	edges := append([]indexing.EdgeFact(nil), old.Graph...)
-	changed := append([]string(nil), req.Paths...)
-	if req.Full || len(changed) == 0 {
+	if req.Full || changed == nil {
 		files = nil
 		syms = nil
-		edges = nil
 		changed = nil
 	}
 	pathMatches := func(path, rel string) bool { return rel == "." || path == rel || strings.HasPrefix(path, rel+"/") }
@@ -122,6 +142,9 @@ func (r *RepositoryBackend) Refresh(ctx context.Context, req RefreshRequest) (Re
 			return nil
 		}
 		d := sha256.Sum256(b)
+		if extractHook != nil {
+			extractHook(rel)
+		}
 		facts, e := r.eng.ExtractFacts(p, rel)
 		src := ""
 		if len(b) <= 1<<20 {
@@ -146,32 +169,34 @@ func (r *RepositoryBackend) Refresh(ctx context.Context, req RefreshRequest) (Re
 			changed[i] = filepath.ToSlash(filepath.Clean(p))
 		}
 		sort.Strings(changed)
-		affected := map[string]bool{}
 		for _, rel := range changed {
-			for _, s := range syms {
-				if pathMatches(s.File, rel) {
-					affected[s.ID] = true
-				}
-			}
 			remove(rel)
 			if e := r.ops.WalkFiles(ctx, rel, visit); e != nil && !os.IsNotExist(e) {
 				err = e
 				break
 			}
 		}
-		if len(edges) > 0 && len(affected) > 0 {
-			kept := edges[:0]
-			for _, e := range edges {
-				if !affected[e.From] && !affected[e.To] {
-					kept = append(kept, e)
-				}
-			}
-			edges = kept
-		}
 	}
 	if err != nil {
 		return z, err
 	}
+	// Every edge is rebuilt from the symbols on every refresh. Keeping the old
+	// edges of unchanged files left a stale target when a changed file added a
+	// second definition of a name they reference (design 3.9, fact 1). The
+	// symbols go into one canonical order first, the order a full walk extracts
+	// them in, because an edge's order and an ambiguous reference's target
+	// depend on it; a re-extracted file's symbols are otherwise appended last.
+	sort.SliceStable(syms, func(i, j int) bool {
+		a, b := syms[i], syms[j]
+		if a.File != b.File {
+			return walkLess(a.File, b.File)
+		}
+		if a.Line != b.Line {
+			return a.Line < b.Line
+		}
+		return a.ID < b.ID
+	})
+	var edges []indexing.EdgeFact
 	rev := req.Revision
 	if rev == "" {
 		rev = gitRevision(r.root)
@@ -220,6 +245,14 @@ func (r *RepositoryBackend) Refresh(ctx context.Context, req RefreshRequest) (Re
 	snap := indexing.Snapshot{Revision: rev, Repository: indexing.RepositoryID(r.root), Tool: intelligenceToolVersion, Provider: "builtin", Files: files, Symbols: syms, Graph: edges, Git: gitFacts}
 	if err = r.store.Publish(ctx, snap); err != nil {
 		return z, NewError("publish_failed", OpRefresh, err, "snapshot publication failed")
+	}
+	// The snapshot now reflects the working tree, so the next no-path update is
+	// a full rebuild again. An update of named paths leaves the marker, because
+	// it brought only those paths up to date.
+	if imported && len(req.Paths) == 0 {
+		if e := r.store.ClearImported(); e != nil {
+			z.Warnings = append(z.Warnings, "could not remove the import marker: "+e.Error())
+		}
 	}
 	z.Revision = rev
 	z.Updated = len(files)
@@ -673,5 +706,62 @@ func checkAncestor(ctx context.Context, root, rev string) error {
 		return &indexing.ImportError{Reason: indexing.ImportNotAncestor, Err: fmt.Errorf("the snapshot's commit %s is not an ancestor of HEAD%s", rev, shallow)}
 	default:
 		return &indexing.ImportError{Reason: indexing.ImportAncestry, Err: fmt.Errorf("could not check that %s is an ancestor of HEAD: %w", rev, err)}
+	}
+}
+
+// changedSince returns the files whose content differs from old: every file
+// the ignore-aware walk visits whose digest differs or that old lacks, and
+// every file of old that the walk no longer finds, sorted. rebuild is set when
+// a .gitignore is among them, because that changes which files the walk
+// visits, so only a full rebuild matches a full index (design 3.9).
+func (r *RepositoryBackend) changedSince(ctx context.Context, old indexing.Snapshot) (changed []string, rebuild bool, err error) {
+	digests := make(map[string]string, len(old.Files))
+	for _, f := range old.Files {
+		digests[f.Path] = f.Digest
+	}
+	seen := make(map[string]bool, len(old.Files))
+	err = r.ops.WalkFiles(ctx, "", func(p, rel string) error {
+		b, e := os.ReadFile(p)
+		if e != nil {
+			return nil // as in a full refresh, an unreadable file is not indexed
+		}
+		seen[rel] = true
+		d := sha256.Sum256(b)
+		if digests[rel] != hex.EncodeToString(d[:]) {
+			changed = append(changed, rel)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, false, err
+	}
+	for p := range digests {
+		if !seen[p] {
+			changed = append(changed, p)
+		}
+	}
+	for _, c := range changed {
+		if path.Base(c) == ".gitignore" {
+			return nil, true, nil
+		}
+	}
+	sort.Strings(changed)
+	return changed, false, nil
+}
+
+// walkLess orders slash paths as filepath.WalkDir visits them: one component
+// at a time, each in byte order. Plain string order differs, because it puts
+// "a-b/x" before "a/x" and WalkDir visits a/ first.
+func walkLess(a, b string) bool {
+	for {
+		ah, at, aMore := strings.Cut(a, "/")
+		bh, bt, bMore := strings.Cut(b, "/")
+		if ah != bh {
+			return ah < bh
+		}
+		if !aMore || !bMore {
+			return !aMore && bMore
+		}
+		a, b = at, bt
 	}
 }
