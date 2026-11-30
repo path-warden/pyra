@@ -34,6 +34,10 @@ type Options struct {
 	// TestMapping holds the configured source-to-test conventions
 	// (change_risk.test_mapping). A rule that fails validation is not applied.
 	TestMapping []config.TestMapping
+	// Facts, from --analyzer-facts, adds an external analyzer's symbols and
+	// edges to the code graph that risk-will-break and the co-change
+	// suppression read (OKF-GRGF6NN9NVWE REQ-1202). Nil adds nothing.
+	Facts *AnalyzerFacts
 }
 
 func (o Options) withDefaults() Options {
@@ -144,7 +148,7 @@ func Assess(repo, storeRoot string, ch Change, st *store.Store, ops *codeintel.O
 	}
 	directives = append(directives, missingTestsDirectives(changed, changeSet, rules, exists)...)
 
-	graph := buildCodeGraph(ops, storeRoot)
+	graph := buildCodeGraph(ops, storeRoot).withFacts(opts.Facts)
 	directives = append(directives, willBreakDirectives(graph, changed, changeSet)...)
 
 	if !status.Insufficient() {

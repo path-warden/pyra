@@ -1786,3 +1786,73 @@ func TestGroundingThroughTheCLI(t *testing.T) {
 		}
 	}
 }
+
+// TestAnalyzerFactsThroughTheCLI (OKF-GRGF6NN9NVWE REQ-1202, REQ-1203):
+// `--analyzer-facts` on `risk` and `gate --risk` makes a file that the
+// facts link to a changed file a risk-will-break dependent; a document that
+// fails the schema, and a misused flag, exit with status 2 before anything
+// runs.
+func TestAnalyzerFactsThroughTheCLI(t *testing.T) {
+	testkit.HermeticGit(t)
+	r := testkit.NewGitRepo(t)
+	r.Commit("seed", map[string]string{
+		".gitignore": ".pyra/\n",
+		"server/x.k": "f: { g[] }\n",
+		"server/y.k": "g: { 1 }\n",
+	})
+	r.Stage(map[string]string{"server/y.k": "g: { 2 }\n"})
+	dir := t.TempDir()
+	write := func(name, body string) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	valid := write("facts.json", `{"schema": "pyra.analyzer-facts/v1", "analyzer": "krust", "files": [
+	  {"path": "server/x.k", "language": "k", "symbols": [{"name": "f", "line": 1}],
+	   "edges": [{"from": "server/x.k#f", "to": "server/y.k#g", "confidence": 0.8}]}]}`)
+	invalid := write("bad.json", `{"schema": "pyra.analyzer-facts/v1", "analyzer": "krust", "files": [], "weight": 1}`)
+	env := append(os.Environ(), "PYRA_STATE_DIR="+t.TempDir())
+	run := func(args ...string) (int, string) {
+		t.Helper()
+		cmd := exec.Command(testBinaryPath, args...)
+		cmd.Env = env
+		out, err := cmd.CombinedOutput()
+		var exit *exec.ExitError
+		if errors.As(err, &exit) {
+			return exit.ExitCode(), string(out)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		return 0, string(out)
+	}
+	for _, args := range [][]string{
+		{"risk", "--store", r.Root, "--json"},
+		{"gate", r.Root, "--risk", "--json"},
+	} {
+		_, plain := run(args...)
+		if strings.Contains(plain, "server/x.k") {
+			t.Fatalf("%v lists server/x.k without facts:\n%s", args, plain)
+		}
+		code, out := run(append(args, "--analyzer-facts", valid)...)
+		if code != 0 || !strings.Contains(out, `"risk-will-break"`) || !strings.Contains(out, "server/x.k") {
+			t.Errorf("%v with facts: exit %d, want 0 and a risk-will-break dependent server/x.k:\n%s", args, code, out)
+		}
+		if code, out := run(append(args, "--analyzer-facts", invalid)...); code != 2 || !strings.Contains(out, `unknown field "weight"`) || strings.Contains(out, `"risk-will-break"`) {
+			t.Errorf("%v with an invalid document: exit %d, want 2 and no result:\n%s", args, code, out)
+		}
+		if code, _ := run(append(args, "--analyzer-facts", filepath.Join(dir, "missing.json"))...); code != 2 {
+			t.Errorf("%v with a missing document: exit %d, want 2", args, code)
+		}
+	}
+	for _, args := range [][]string{
+		{"gate", r.Root, "--json", "--analyzer-facts", valid},
+		{"gate", r.Root, "--risk", "--recursive", "--analyzer-facts", valid},
+	} {
+		if code, out := run(args...); code != 2 {
+			t.Errorf("%v: exit %d, want 2:\n%s", args, code, out)
+		}
+	}
+}

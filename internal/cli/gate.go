@@ -62,6 +62,24 @@ func init() {
 	gateCmd.Flags().String("evaluation-time", "", "With --evidence, record this RFC 3339 time verbatim instead of omitting the evaluation time")
 	gateCmd.Flags().String("history-repo", "", "With --risk, read the baseline, co-change partners, and author experience from this full clone instead of the store")
 	gateCmd.Flags().String("canon-ref", "", "Read Canon, and the configuration unless --config is given, from the git objects of this commit instead of the working tree")
+	gateCmd.Flags().String("analyzer-facts", "", analyzerFactsUsage)
+}
+
+const analyzerFactsUsage = "With --risk, merge the symbols and edges of this pyra.analyzer-facts/v1 document into the code graph that risk-will-break reads"
+
+// loadAnalyzerFacts reads --analyzer-facts. A document that does not validate
+// is refused with exit status 2, before anything is computed, so none of it
+// is merged (OKF-GRGF6NN9NVWE REQ-1203).
+func loadAnalyzerFacts(cmd *cobra.Command) (*changerisk.AnalyzerFacts, error) {
+	file, _ := cmd.Flags().GetString("analyzer-facts")
+	if file == "" {
+		return nil, nil
+	}
+	facts, err := changerisk.LoadAnalyzerFacts(file)
+	if err != nil {
+		return nil, &ExitError{Code: 2, Err: fmt.Errorf("--analyzer-facts: %w", err)}
+	}
+	return facts, nil
 }
 
 // changeSource builds a changegate.Source from the flags, and reports whether
@@ -126,6 +144,20 @@ func runGate(cmd *cobra.Command, args []string) error {
 		// trusted inputs exist to avoid (OKF-GRGF6NN9NVWE REQ-106).
 		return &ExitError{Code: 2, Err: errors.New("--recursive cannot be combined with --config or --canon-ref")}
 	}
+	if f, _ := cmd.Flags().GetString("analyzer-facts"); f != "" {
+		// Sub-stores are gated without the facts, so refuse rather than apply
+		// them to part of the run.
+		if recursive {
+			return &ExitError{Code: 2, Err: errors.New("--analyzer-facts cannot be combined with --recursive")}
+		}
+		if r, _ := cmd.Flags().GetBool("risk"); !r {
+			return &ExitError{Code: 2, Err: errors.New("--analyzer-facts needs --risk")}
+		}
+	}
+	facts, err := loadAnalyzerFacts(cmd)
+	if err != nil {
+		return err
+	}
 	evidencePath, _ := cmd.Flags().GetString("evidence")
 	evalTime, _ := cmd.Flags().GetString("evaluation-time")
 	if err := checkEvidenceFlags(evidencePath, evalTime, recursive); err != nil {
@@ -166,7 +198,7 @@ func runGate(cmd *cobra.Command, args []string) error {
 	case grounding != "" && grounding != changegate.GroundingPlan && grounding != changegate.GroundingAll:
 		return &ExitError{Code: 2, Err: fmt.Errorf("--grounding must be %q or %q, not %q", changegate.GroundingPlan, changegate.GroundingAll, grounding)}
 	}
-	run, err := computeGateRun(storeRoot, inputs, src, on, risk, changerisk.Options{HistoryRepo: historyRepo}, gateChecks{Plan: plan, Grounding: grounding})
+	run, err := computeGateRun(storeRoot, inputs, src, on, risk, changerisk.Options{HistoryRepo: historyRepo, Facts: facts}, gateChecks{Plan: plan, Grounding: grounding})
 	if cannotEvaluate(err) {
 		return &ExitError{Code: 2, Err: err} // could not evaluate, not a failed check
 	}
