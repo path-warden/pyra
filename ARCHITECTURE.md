@@ -177,6 +177,7 @@ never depends on it.
 | `internal/store` | The seam: load both tiers into one `Item`, build the unified search index, relationship graph, and resolved relationships; `Rebuild()` regenerates all derived state. `LoadCanon` loads only the Canon tier (no Reference, no search index) for latency-bound readers such as the context hooks |
 | `internal/retrieval` | The agent loop: `Assemble` = discover (both tiers) → ground (Canon: status, edges, citation; resolve superseded → successor) → pack under a token budget (Canon-first; `[REQ-NNN]` text kept verbatim; overflow → follow-up) |
 | `internal/sarif` | SARIF 2.1.0 emitter for CI |
+| `internal/strictjson` | Decodes a document a caller outside Pyra writes (an analyzer-facts document, a `pyra require` payload) against an exact shape: no unknown, repeated, or differently cased key, every required field present and typed, no `null`, and nothing after the document. |
 | `internal/changegate` | The **change-aware gate** (outside `internal/canon/...`): given a changed-file set (git staged / `--since` / explicit), resolve which Accepted Canon artifacts govern each file (literal path or symbol-id citation, deterministic full-corpus scan) and report drift on touched code. Emits ordinary `model.Issue`s classified by the shared `gate.ApplyPolicy` and merged into the corpus result. Depends on `store` + `codeintel`, so it is quarantined here and a boundary test forbids `internal/canon/...` from importing it. |
 | `internal/changerisk` | **Change-risk** (outside `internal/canon/...`): score a change (staged / commit / range) for defect risk from Kamei JIT diff metrics, lead with a repo-relative ranking, and emit PR directives (`risk-missing-tests`, `risk-missing-cochanges`, `risk-will-break`, `risk-governance` — the last reusing `changegate`). The scoring model + learned constants are confined to `model_constants.go` (swappable) and pinned by a parity test. Emits `model.Issue`s merged via `gate.ApplyPolicy`. Depends on `gitint` + `codeintel` + `store`. |
 | `internal/deadcode` | **Dead-code detection** (outside `internal/canon/...`): a thin consumer of `codegraph.Reachability` — it takes the `Unreachable` set, tiers each symbol by confidence (high = no references · medium = has textual/dynamic references · low = test helper) via one whole-source scan, estimates cleanup impact (line count via `codeintel.Source`), and flags governed dead code (an unreachable symbol still cited by Canon, literal symbol-id match). Excludes `Test*`/`main`. Surfaced via `pyra dead-code` and `get_dead_code`. Depends on `codegraph` + `codeintel` + `store`. |
@@ -340,6 +341,10 @@ so the gate's default output is unchanged.
   `--analyzer-facts` document describes, so a consumer can see what the code checks did not read.
 - **Exit status 2** means the gate could not evaluate the change as asked, distinct from status 1,
   a gate that ran and blocked.
+- **`pyra require`** (`internal/cli/require.go`) takes the same inputs from a strict
+  `pyra.require/v1` payload, with full commit IDs only, forces read-only mode, calls
+  `computeGateRun`, and prints only a verdict, whose `result_sha256` comes from
+  `evidence.ResultSHA256`, the function `evidence.Build` uses.
 
 ### Retrieval (`internal/retrieval`)
 

@@ -150,7 +150,7 @@ func Build(in Inputs) ([]byte, error) {
 			DiffSHA256: in.Subject.DiffSHA256, ChangedFiles: max(in.ChangedFiles, 0),
 		},
 		Coverage: coverage{Unparsed: nonNil(in.Unparsed)},
-		Result:   result{Passed: in.Result.Passed(), Blocking: in.Result.Blocking, Advisory: in.Result.Advisory, Issues: []issue{}},
+		Result:   resultSection(in.Result),
 	}
 	if in.ConfigBytes != nil {
 		doc.Inputs.Config.SHA256 = SHA256(in.ConfigBytes)
@@ -159,17 +159,39 @@ func Build(in Inputs) ([]byte, error) {
 		h := *in.History
 		doc.Inputs.History = &historyInfo{Source: h.Source, Shallow: h.Shallow, Partial: h.Partial, Sampled: h.Sampled}
 	}
-	for _, iss := range in.Result.Issues {
-		doc.Result.Issues = append(doc.Result.Issues, issue{
-			Code: iss.Code, Severity: iss.Severity, Path: iss.Path, Line: iss.Line, Facts: iss.Facts, Message: iss.Message,
-		})
-	}
-	compact, err := Canonical(doc.Result, false)
+	sum, err := sectionSHA256(doc.Result)
 	if err != nil {
 		return nil, err
 	}
-	doc.ResultSHA256 = SHA256(bytes.TrimSuffix(compact, []byte("\n")))
+	doc.ResultSHA256 = sum
 	return Canonical(doc, true)
+}
+
+// ResultSHA256 is the result_sha256 that an evidence document for res holds,
+// so a caller that reports only a verdict, such as `pyra require`, binds it to
+// the same value (OKF-GRGF6NN9NVWE REQ-307, REQ-1301).
+func ResultSHA256(res gate.Result) (string, error) {
+	return sectionSHA256(resultSection(res))
+}
+
+func resultSection(res gate.Result) result {
+	r := result{Passed: res.Passed(), Blocking: res.Blocking, Advisory: res.Advisory, Issues: []issue{}}
+	for _, iss := range res.Issues {
+		r.Issues = append(r.Issues, issue{
+			Code: iss.Code, Severity: iss.Severity, Path: iss.Path, Line: iss.Line, Facts: iss.Facts, Message: iss.Message,
+		})
+	}
+	return r
+}
+
+// sectionSHA256 is the SHA-256 of r's compact canonical form, without the
+// trailing newline.
+func sectionSHA256(r result) (string, error) {
+	compact, err := Canonical(r, false)
+	if err != nil {
+		return "", err
+	}
+	return SHA256(bytes.TrimSuffix(compact, []byte("\n"))), nil
 }
 
 // Canonical encodes v as canonical JSON: object keys sorted, no HTML escaping,
