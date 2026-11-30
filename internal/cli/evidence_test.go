@@ -8,12 +8,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/fatih/color"
 
 	"github.com/chasedputnam/pyra/internal/changegate"
+	"github.com/chasedputnam/pyra/internal/changerisk"
 	"github.com/chasedputnam/pyra/internal/evidence"
 	"github.com/chasedputnam/pyra/internal/rulecatalog"
 	"github.com/chasedputnam/pyra/internal/testkit"
@@ -106,8 +108,8 @@ func TestEvidenceDocument(t *testing.T) {
 	if s := doc.Subject; s.Kind != "staged" || s.Base != head || s.Head != "" || len(s.DiffSHA256) != 64 || s.ChangedFiles != 1 {
 		t.Errorf("subject = %+v, want staged on %s", s, head)
 	}
-	if doc.Coverage.Unparsed == nil {
-		t.Error("coverage.unparsed must be an empty list, not absent")
+	if doc.Coverage.Unparsed == nil || len(doc.Coverage.Unparsed) != 0 {
+		t.Errorf("coverage.unparsed = %q, want an empty list for a changed Go file (REQ-1204)", doc.Coverage.Unparsed)
 	}
 
 	// result_sha256 is the SHA-256 of the result section's compact canonical
@@ -181,5 +183,72 @@ func TestEvidenceCanonDigestIsTheSameFromTheTreeAndTheCommit(t *testing.T) {
 	_ = runCompat(t, []string{"gate", root, "--json", "--evidence", edited})
 	if c, _ := readEvidence(t, edited); c.Inputs.Canon.SHA256 == a.Inputs.Canon.SHA256 {
 		t.Error("an edited Canon file did not change the digest")
+	}
+}
+
+// TestUnparsedFiles (REQ-1204): coverage.unparsed is every changed file that
+// no grammar parses and no analyzer fact describes, sorted, documentation and
+// configuration included. Content decides an extensionless file, and a file
+// that is not in the working tree is judged by its name.
+func TestUnparsedFiles(t *testing.T) {
+	root := t.TempDir()
+	for name, body := range map[string]string{
+		"scripts/deploy": "#!/usr/bin/env bash\necho hi\n",
+		"gradlew":        "exec java -jar wrapper.jar\n",
+		"inc/x.h":        "int f(void);\n",
+	} {
+		p := filepath.Join(root, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	facts, err := changerisk.ParseAnalyzerFacts([]byte(`{"schema": "pyra.analyzer-facts/v1", "analyzer": "krust", "files": [{"path": "server/x.k", "language": "k"}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	changed := []string{"server/y.k", "server/x.k", "README.md", "store/a.go", "scripts/deploy", "gradlew", "app/b.rb", "inc/x.h", "deleted.py", "gone", ".okf/config.yaml"}
+	noFacts := []string{".okf/config.yaml", "README.md", "app/b.rb", "gone", "gradlew", "server/x.k", "server/y.k"}
+	if got := unparsedFiles(root, changed, nil); !reflect.DeepEqual(got, noFacts) {
+		t.Errorf("without facts: %q, want %q", got, noFacts)
+	}
+	withFacts := []string{".okf/config.yaml", "README.md", "app/b.rb", "gone", "gradlew", "server/y.k"}
+	if got := unparsedFiles(root, changed, facts); !reflect.DeepEqual(got, withFacts) {
+		t.Errorf("with facts for server/x.k: %q, want %q", got, withFacts)
+	}
+}
+
+// TestEvidenceCoverageUnparsed (REQ-1204): a gate run records its unparsed
+// changed files in the evidence, less those that --analyzer-facts describes.
+// The flag needs only --evidence for that; without --risk it changes nothing
+// else.
+func TestEvidenceCoverageUnparsed(t *testing.T) {
+	testkit.HermeticGit(t)
+	r := testkit.NewGitRepo(t)
+	r.Commit("seed", map[string]string{".gitignore": ".pyra/\n", "a.go": "package a\n", "server/y.k": "g: { 1 }\n"})
+	r.Stage(map[string]string{"a.go": "package a\n\nfunc A() {}\n", "server/y.k": "g: { 2 }\n", "README.md": "# a\n"})
+	dir := t.TempDir()
+	facts := filepath.Join(dir, "facts.json")
+	if err := os.WriteFile(facts, []byte(`{"schema": "pyra.analyzer-facts/v1", "analyzer": "krust", "files": [{"path": "server/y.k", "language": "k"}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	plain, covered := filepath.Join(dir, "plain.json"), filepath.Join(dir, "covered.json")
+	plainOut := runCompat(t, []string{"gate", r.Root, "--diff", "--json", "--evidence", plain})
+	coveredOut := runCompat(t, []string{"gate", r.Root, "--diff", "--json", "--evidence", covered, "--analyzer-facts", facts})
+	if plainOut != coveredOut {
+		t.Errorf("--analyzer-facts without --risk changed the gate's output:\n%s\n%s", plainOut, coveredOut)
+	}
+	for _, c := range []struct {
+		path string
+		want []string
+	}{
+		{plain, []string{"README.md", "server/y.k"}},
+		{covered, []string{"README.md"}},
+	} {
+		if doc, _ := readEvidence(t, c.path); !reflect.DeepEqual(doc.Coverage.Unparsed, c.want) {
+			t.Errorf("%s: coverage.unparsed = %q, want %q", filepath.Base(c.path), doc.Coverage.Unparsed, c.want)
+		}
 	}
 }

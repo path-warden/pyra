@@ -49,7 +49,7 @@ type Inputs struct {
 	ChangedFiles int // -1 when no change source
 
 	Result   gate.Result
-	Unparsed []string // changed files no grammar or analyzer covered (task 15)
+	Unparsed []string // changed files that no grammar parses and no analyzer fact describes, sorted (REQ-1204)
 }
 
 type document struct {

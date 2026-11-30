@@ -65,7 +65,7 @@ func init() {
 	gateCmd.Flags().String("analyzer-facts", "", analyzerFactsUsage)
 }
 
-const analyzerFactsUsage = "With --risk, merge the symbols and edges of this pyra.analyzer-facts/v1 document into the code graph that risk-will-break reads"
+const analyzerFactsUsage = "Merge the symbols and edges of this pyra.analyzer-facts/v1 document into the code graph that risk-will-break reads (with --risk), and leave the files it describes out of the evidence's coverage.unparsed (with --evidence)"
 
 // loadAnalyzerFacts reads --analyzer-facts. A document that does not validate
 // is refused with exit status 2, before anything is computed, so none of it
@@ -151,7 +151,9 @@ func runGate(cmd *cobra.Command, args []string) error {
 			return &ExitError{Code: 2, Err: errors.New("--analyzer-facts cannot be combined with --recursive")}
 		}
 		if r, _ := cmd.Flags().GetBool("risk"); !r {
-			return &ExitError{Code: 2, Err: errors.New("--analyzer-facts needs --risk")}
+			if ev, _ := cmd.Flags().GetString("evidence"); ev == "" {
+				return &ExitError{Code: 2, Err: errors.New("--analyzer-facts needs --risk or --evidence")}
+			}
 		}
 	}
 	facts, err := loadAnalyzerFacts(cmd)
@@ -209,7 +211,7 @@ func runGate(cmd *cobra.Command, args []string) error {
 	if evidencePath != "" {
 		// Before rendering and before os.Exit, and while a materialized Canon
 		// still exists for its digest.
-		if err := writeEvidence(evidencePath, evalTime, storeRoot, inputs, src, on, risk, gateChecks{Plan: plan, Grounding: grounding}, run); err != nil {
+		if err := writeEvidence(evidencePath, evalTime, storeRoot, inputs, src, on, risk, gateChecks{Plan: plan, Grounding: grounding}, run, facts); err != nil {
 			return &ExitError{Code: 2, Err: fmt.Errorf("--evidence: %w", err)}
 		}
 	}
@@ -280,6 +282,7 @@ func computeGateWith(storeRoot string, inputs trusted.Resolved, src changegate.S
 type gateRun struct {
 	Result  gate.Result
 	Changed int
+	Files   []string // the changed files, store-relative; nil when no change source is given
 	Risk    *changerisk.Report
 }
 
@@ -326,6 +329,7 @@ func computeGateRun(storeRoot string, inputs trusted.Resolved, src changegate.So
 			return none, err
 		}
 		run.Changed = len(files)
+		run.Files = files
 		res = res.Merge(gate.ApplyPolicy(cfg, changegate.Evaluate(st, ops, files)))
 		if checks.Plan.ID != "" {
 			res = res.Merge(gate.ApplyPolicy(cfg, changegate.EvaluatePlan(st, checks.Plan, files)))
