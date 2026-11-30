@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -2104,6 +2105,141 @@ func TestRiskReplayThroughTheCLI(t *testing.T) {
 	for _, args := range [][]string{{"risk", "replay"}, {"risk", "replay", "--outcomes", outcomes, "--nope"}, {"risk", "replay", "--outcomes", outcomes, "extra"}} {
 		if code, out, _ := run(args...); code != 2 || out != "" {
 			t.Errorf("%v: exit %d, stdout %q; want 2 and nothing", args, code, out)
+		}
+	}
+}
+
+// TestHotspotsReworkThroughTheCLI (OKF-GRGF6NN9NVWE REQ-1501 to REQ-1503):
+// over a fixture history with a real revert, a revert-like subject without
+// the trailer, a fix within the window, and a fix outside it, the report
+// counts each matching author's commits per module, the reverted ones, and the
+// reworked ones; plain hotspots is unchanged; and misuse exits 2.
+func TestHotspotsReworkThroughTheCLI(t *testing.T) {
+	testkit.HermeticGit(t)
+	r := testkit.NewGitRepo(t)
+	const day = 86400
+	base := 1_700_000_000
+	commitAs := func(author string, at int, msg string, files map[string]string) string {
+		t.Helper()
+		r.Write(files)
+		r.Git("add", "-A")
+		r.Git("commit", "-q", "--no-verify", "--author="+author, "--date=@"+strconv.Itoa(at)+" +0000", "-m", msg)
+		return r.Git("rev-parse", "HEAD")
+	}
+	const ann, bob = "Ann Lee <ann@corp.example>", "Bob Roe <bob@corp.example>"
+	commitAs(bob, base, "seed", map[string]string{"api/h.go": "0\n", "web/p.js": "0\n", "db/m.sql": "0\n"})
+	// Reverted by a real revert, in both modules it touched.
+	reverted := commitAs(ann, base+1*day, "add handler", map[string]string{"api/h.go": "1\n", "web/p.js": "1\n"})
+	commitAs(bob, base+2*day, "Revert \"add handler\"\n\nThis reverts commit "+reverted+".", map[string]string{"api/h.go": "0\n", "web/p.js": "0\n"})
+	// A revert-like subject without the trailer: a fix, not a revert, 3 days later.
+	likeRevert := commitAs(ann, base+10*day, "tune page", map[string]string{"web/p.js": "2\n"})
+	commitAs(bob, base+13*day, "Revert the page tuning", map[string]string{"web/p.js": "3\n"})
+	// A fix within the window, and one outside it.
+	within := commitAs(ann, base+20*day, "add migration", map[string]string{"db/m.sql": "1\n"})
+	commitAs(bob, base+20*day+7*day, "fix migration", map[string]string{"db/m.sql": "2\n"})
+	outside := commitAs(ann, base+40*day, "add endpoint", map[string]string{"api/h.go": "2\n"})
+	commitAs(bob, base+40*day+7*day+1, "fix endpoint", map[string]string{"api/h.go": "3\n"})
+	for _, id := range []string{likeRevert, within, outside} {
+		if id == "" {
+			t.Fatal("fixture commit missing")
+		}
+	}
+
+	run := func(args ...string) (int, string, string) {
+		t.Helper()
+		cmd := exec.Command(testBinaryPath, args...)
+		var stdout, stderr bytes.Buffer
+		cmd.Stdout, cmd.Stderr = &stdout, &stderr
+		err := cmd.Run()
+		var exit *exec.ExitError
+		if errors.As(err, &exit) {
+			return exit.ExitCode(), stdout.String(), stderr.String()
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		return 0, stdout.String(), stderr.String()
+	}
+	plainBefore := func() string { _, out, _ := run("hotspots", r.Root, "--json"); return out }()
+
+	code, out, errOut := run("hotspots", r.Root, "--author", "ann@corp", "--rework-days", "7", "--by", "module", "--json")
+	if code != 0 {
+		t.Fatalf("exit %d\n%s", code, errOut)
+	}
+	var rep struct {
+		Author     string `json:"author"`
+		ReworkDays int    `json:"rework_days"`
+		Window     int    `json:"window"`
+		Capped     bool   `json:"capped"`
+		Modules    []struct {
+			Module   string `json:"module"`
+			Commits  int    `json:"commits"`
+			Reverted int    `json:"reverted"`
+			Reworked int    `json:"reworked"`
+		} `json:"modules"`
+		Total struct{ Commits, Reverted, Reworked int } `json:"total"`
+	}
+	if err := json.Unmarshal([]byte(out), &rep); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	got := map[string][3]int{}
+	for _, m := range rep.Modules {
+		got[m.Module] = [3]int{m.Commits, m.Reverted, m.Reworked}
+	}
+	want := map[string][3]int{
+		"api": {2, 1, 0}, // reverted handler (its revert is not rework), endpoint fixed a second too late
+		"db":  {1, 0, 1}, // migration fixed exactly 7 days later
+		"web": {2, 1, 1}, // reverted handler, and the page reworked by the revert-like fix
+	}
+	if !maps.Equal(got, want) {
+		t.Errorf("modules = %v, want %v\n%s", got, want, out)
+	}
+	if rep.Total.Commits != 4 || rep.Total.Reverted != 1 || rep.Total.Reworked != 2 {
+		t.Errorf("total = %+v, want 4 commits, 1 reverted, 2 reworked", rep.Total)
+	}
+	if rep.Author != "ann@corp" || rep.ReworkDays != 7 || rep.Window != 1000 || rep.Capped {
+		t.Errorf("header = %+v", rep)
+	}
+	if _, again, _ := run("hotspots", r.Root, "--author", "ann@corp", "--rework-days", "7", "--by", "module", "--json"); again != out {
+		t.Error("two runs differ")
+	}
+	// One more day brings the late endpoint fix into the window.
+	if _, wider, _ := run("hotspots", r.Root, "--author", "ann@corp", "--rework-days", "8", "--by", "module", "--json"); !strings.Contains(wider, `"reworked": 3`) {
+		t.Errorf("--rework-days 8 should count the endpoint as reworked:\n%s", wider)
+	}
+
+	code, text, _ := run("hotspots", r.Root, "--author", "Ann Lee", "--rework-days", "7", "--by", "module")
+	if code != 0 || !strings.Contains(text, `author "Ann Lee", rework within 7 days`) || !strings.Contains(text, "total (each commit once)") {
+		t.Errorf("text report: exit %d\n%s", code, text)
+	}
+	if _, none, _ := run("hotspots", r.Root, "--author", "nobody", "--rework-days", "7", "--by", "module", "--json"); !strings.Contains(none, `"modules": []`) {
+		t.Errorf("no matching author:\n%s", none)
+	}
+	if _, capped, _ := run("hotspots", r.Root, "--author", "ann", "--rework-days", "7", "--by", "module", "--window", "3", "--json"); !strings.Contains(capped, `"capped": true`) || !strings.Contains(capped, `"window": 3`) {
+		t.Errorf("--window 3:\n%s", capped)
+	}
+	if _, plainAfter, _ := run("hotspots", r.Root, "--json"); plainAfter != plainBefore {
+		t.Error("plain pyra hotspots output changed")
+	}
+	if code, out, _ := run("hotspots", t.TempDir(), "--author", "ann", "--rework-days", "7", "--by", "module", "--json"); code != 0 || !strings.Contains(out, `"available": false`) {
+		t.Errorf("outside a repository: exit %d\n%s", code, out)
+	}
+
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"--author", "ann"}, "need --by module"},
+		{[]string{"--rework-days", "7"}, "need --by module"},
+		{[]string{"--by", "module", "--rework-days", "7"}, "needs --author"},
+		{[]string{"--by", "module", "--author", "ann"}, "--rework-days of 1 or more"},
+		{[]string{"--by", "module", "--author", "ann", "--rework-days", "0"}, "--rework-days of 1 or more"},
+		{[]string{"--by", "file", "--author", "ann", "--rework-days", "7"}, `--by must be "module"`},
+		{[]string{"--by", "module", "--author", "(", "--rework-days", "7"}, "--author"},
+	} {
+		code, out, errOut := run(append([]string{"hotspots", r.Root}, c.args...)...)
+		if code != 2 || out != "" || !strings.Contains(errOut, c.want) {
+			t.Errorf("%v: exit %d, stdout %q, stderr %q; want 2 and %q", c.args, code, out, errOut, c.want)
 		}
 	}
 }

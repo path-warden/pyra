@@ -823,10 +823,31 @@ Behavioral signals mined from git history — deterministic, offline, no LLM, an
 
 | Command | Purpose |
 |---|---|
-| `pyra hotspots [store]` | Rank files by temporally-decayed churn (top-quartile hotspots that clear activity floors), with churn %, commits, owner, and bus factor. Flags: `--limit`, `--window`, `--json`. |
+| `pyra hotspots [store]` | Rank files by temporally-decayed churn (top-quartile hotspots that clear activity floors), with churn %, commits, owner, and bus factor. Flags: `--limit`, `--window`, `--json`; `--by module --author <pattern> --rework-days <n>` for [rework by module](#rework-by-module). |
 | `pyra ownership [path]` | Ownership %, recent owner, contributor count, and bus factor for a file; module (top-level directory) rollups for a directory or no path. Flags: `--store`, `--window`, `--json`. |
 
 Metrics: per-file commit windows, line churn, age, temporal hotspot score (180-day half-life), primary/recent owner, contributor count, bus factor (min authors reaching 80% of commits), co-change partners; repo-level hotspot ranking; and per-module rollups. Ownership is by commit-author distribution (`git blame` line-ownership and the churn×complexity hotspot refinement arrive with code health).
+
+#### Rework by module
+
+`pyra hotspots --by module --author <pattern> --rework-days <n>` reports, for each top-level module, how many commits by matching authors touched it, how many of those a later commit reverted, and how many a later fix reworked within `<n>` days. It reads the same `--window` of history as `pyra hotspots`, 1000 non-merge commits by default.
+
+```sh
+pyra hotspots . --by module --author 'agent@example\.com' --rework-days 14 --json
+```
+
+```json
+{"author": "agent@example\\.com", "rework_days": 14, "window": 1000, "capped": false,
+ "modules": [{"module": "api", "commits": 12, "reverted": 1, "reworked": 3}],
+ "total": {"commits": 12, "reverted": 1, "reworked": 3}}
+```
+
+- **Author.** `<pattern>` is a Go regular expression matched anywhere in `Name <email>`, as `git log --author` matches. It is case-sensitive.
+- **Reverted.** A commit is reverted when another commit's message has `This reverts commit <full commit ID>`, the line `git revert` writes. A "Revert ..." subject without that line, or an abbreviated ID, does not count. A reverted commit counts in every module it touched.
+- **Reworked.** A commit is reworked in a module when a fix commit touched one of its files in that module, authored after it and at most `<n>` days later. A fix commit is one whose subject has a whole word such as `fix`, `bug`, `hotfix`, `revert`, or `patch`, the convention the hotspot metrics use. Author dates are compared, because rebasing rewrites commit dates. A revert of a commit is counted as its revert, not also as its rework.
+- A commit that touched several modules counts in each; `total` counts each commit once. Modules with no matching commit are left out. `capped` is true when the walk stopped at `--window`, so older commits were not read.
+- Commits from the last `<n>` days have not yet had `<n>` days in which to be reworked, so recent work can look cleaner than it is.
+- `--by`, `--author`, and `--rework-days` go together: one without the others, `--by` other than `module`, `--rework-days` below 1, or an invalid pattern ends the run with exit status 2. Outside a git repository the report says history is unavailable, as `pyra hotspots` does.
 
 ### Code graph
 
