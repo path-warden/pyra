@@ -34,6 +34,9 @@ func init() {
 	hotspotsCmd.Flags().Bool("json", false, "Output as JSON")
 	hotspotsCmd.Flags().Int("limit", 20, "Maximum hotspots to show")
 	hotspotsCmd.Flags().Int("window", 0, "Commits of history to walk (0 = default)")
+	hotspotsCmd.Flags().String("by", "", `With "module", report each top-level module's commits by --author, and how many were reverted or reworked`)
+	hotspotsCmd.Flags().String("author", "", `With --by module, a regular expression matched against each commit's "Name <email>", as git log --author does`)
+	hotspotsCmd.Flags().Int("rework-days", 0, "With --by module, count a commit as reworked when a fix commit changes one of its files within this many days")
 
 	ownershipCmd.Flags().Bool("json", false, "Output as JSON")
 	ownershipCmd.Flags().Int("window", 0, "Commits of history to walk (0 = default)")
@@ -49,6 +52,9 @@ func runHotspots(cmd *cobra.Command, args []string) error {
 	limit, _ := cmd.Flags().GetInt("limit")
 	window, _ := cmd.Flags().GetInt("window")
 
+	if f := cmd.Flags(); f.Changed("by") || f.Changed("author") || f.Changed("rework-days") {
+		return runReworkReport(cmd, root, window, jsonOut)
+	}
 	h, ok := gitint.New(root, window)
 	if !ok {
 		return gitUnavailable(jsonOut)
