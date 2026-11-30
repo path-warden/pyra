@@ -1970,3 +1970,140 @@ func TestRequireThroughTheCLI(t *testing.T) {
 		t.Errorf("no --payload: exit %d, stdout %q; want 2 and nothing", code, out)
 	}
 }
+
+// TestRiskReplayThroughTheCLI (OKF-GRGF6NN9NVWE REQ-1401, REQ-1403): replay
+// tabulates each directive code against the recorded outcomes, prints the same
+// bytes for the same inputs, and exits 2 with no report when a commit cannot
+// be replayed or the file is invalid.
+func TestRiskReplayThroughTheCLI(t *testing.T) {
+	testkit.HermeticGit(t)
+	r := testkit.NewGitRepo(t)
+	r.Commit("seed", map[string]string{
+		".gitignore":          ".pyra/\n",
+		"store/a.go":          "package store\n\nfunc A() int { return 1 }\n",
+		"store/a_test.go":     "package store\n",
+		"store/b.go":          "package store\n\nfunc B() int { return 1 }\n",
+		"store/b_test.go":     "package store\n",
+		"docs/notes.md":       "# notes\n",
+		"store/b_extra.go":    "package store\n",
+		"store/unrelated.txt": "x\n",
+	})
+	withoutTest := r.Commit("a without its test", map[string]string{"store/a.go": "package store\n\nfunc A() int { return 2 }\n"})
+	withTest := r.Commit("b with its test", map[string]string{"store/b.go": "package store\n\nfunc B() int { return 2 }\n", "store/b_test.go": "package store // b\n"})
+	docs := r.Commit("docs", map[string]string{"docs/notes.md": "# notes\n\nmore\n"})
+	// The configured test mapping pairs sail/src/x.sail with sail/test/x_test.sail.
+	r.Commit("mapping", map[string]string{
+		".okf/config.yaml":      "change_risk:\n  test_mapping:\n    - {from: \"sail/src/\", to: \"sail/test/\", suffixes: [\"_test\"], ext: \".sail\"}\n",
+		"sail/src/x.sail":       "x\n",
+		"sail/test/x_test.sail": "t\n",
+	})
+	mapped := r.Commit("sail without its test", map[string]string{"sail/src/x.sail": "y\n"})
+	// notes.md and log.md change together only after docs, so replay, which
+	// reads the history before each commit, finds no partner for docs.
+	for _, n := range []string{"1", "2", "3"} {
+		r.Commit("notes and log", map[string]string{"docs/notes.md": "# notes " + n + "\n", "docs/log.md": n + "\n"})
+	}
+	dir := t.TempDir()
+	write := func(name, body string) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	outcomes := write("outcomes.json", `{"commits": [
+	  {"sha": "`+withoutTest+`", "outcome": "fixed_later"},
+	  {"sha": "`+withTest+`", "outcome": "clean"},
+	  {"sha": "`+docs+`", "outcome": "clean"},
+	  {"sha": "`+mapped+`", "outcome": "reverted"}]}`)
+	env := append(os.Environ(), "PYRA_STATE_DIR="+t.TempDir())
+	run := func(args ...string) (int, string, string) {
+		t.Helper()
+		cmd := exec.Command(testBinaryPath, args...)
+		cmd.Env = env
+		var stdout, stderr bytes.Buffer
+		cmd.Stdout, cmd.Stderr = &stdout, &stderr
+		err := cmd.Run()
+		var exit *exec.ExitError
+		if errors.As(err, &exit) {
+			return exit.ExitCode(), stdout.String(), stderr.String()
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		return 0, stdout.String(), stderr.String()
+	}
+
+	code, first, errOut := run("risk", "replay", "--outcomes", outcomes, "--store", r.Root, "--json")
+	if code != 0 {
+		t.Fatalf("replay: exit %d\n%s", code, errOut)
+	}
+	if _, second, _ := run("risk", "replay", "--outcomes", outcomes, "--store", r.Root, "--json"); second != first {
+		t.Errorf("two replays of the same inputs differ (REQ-1403):\n%s\n%s", first, second)
+	}
+	var rep struct {
+		Commits  int `json:"commits"`
+		Outcomes []struct {
+			Outcome string `json:"outcome"`
+			Commits int    `json:"commits"`
+		} `json:"outcomes"`
+		Codes []struct {
+			Code     string `json:"code"`
+			Outcomes []struct {
+				Outcome  string `json:"outcome"`
+				Fired    int    `json:"fired"`
+				NotFired int    `json:"not_fired"`
+			} `json:"outcomes"`
+			Precision *float64 `json:"precision"`
+			Recall    *float64 `json:"recall"`
+		} `json:"codes"`
+	}
+	if err := json.Unmarshal([]byte(first), &rep); err != nil {
+		t.Fatal(err)
+	}
+	if rep.Commits != 4 || len(rep.Codes) != 5 || len(rep.Outcomes) != 4 || rep.Outcomes[1].Outcome != "fixed_later" || rep.Outcomes[1].Commits != 1 || rep.Outcomes[3].Commits != 2 {
+		t.Fatalf("report shape:\n%s", first)
+	}
+	for _, c := range rep.Codes {
+		switch c.Code {
+		case "risk-missing-tests":
+			// a.go without a_test.go, and x.sail without the test the mapping
+			// names, miss their tests; the clean commits do not.
+			if c.Outcomes[0].Fired != 1 || c.Outcomes[1].Fired != 1 || c.Outcomes[3].Fired != 0 || c.Outcomes[3].NotFired != 2 {
+				t.Errorf("risk-missing-tests table = %+v", c.Outcomes)
+			}
+			if c.Precision == nil || *c.Precision != 1 || c.Recall == nil || *c.Recall != 1 {
+				t.Errorf("risk-missing-tests precision %v recall %v, want 1 and 1", c.Precision, c.Recall)
+			}
+		case "risk-missing-cochanges":
+			if clean := c.Outcomes[3]; clean.Fired != 0 {
+				t.Errorf("risk-missing-cochanges fired on a clean commit from history after it: %+v", c.Outcomes)
+			}
+		}
+	}
+	code, text, _ := run("risk", "replay", "--outcomes", outcomes, "--store", r.Root)
+	if code != 0 || !strings.Contains(text, "Commits: 4 (reverted 1, fixed_later 1, rejected 0, clean 2)") || !strings.Contains(text, "risk-missing-tests\n") || !strings.Contains(text, "precision 1.00, recall 1.00") || !strings.Contains(text, "precision n/a, recall 0.00") {
+		t.Errorf("text report: exit %d\n%s", code, text)
+	}
+
+	r.Git("checkout", "-q", "-b", "side", withoutTest)
+	r.Commit("side", map[string]string{"store/side.txt": "x\n"})
+	r.Git("checkout", "-q", "main")
+	r.Git("merge", "-q", "--no-edit", "--no-ff", "side")
+	merge := r.Git("rev-parse", "HEAD")
+	for _, c := range []struct{ name, file, want string }{
+		{"merge commit", write("merge.json", `{"commits": [{"sha": "`+merge+`", "outcome": "clean"}]}`), "merge commit"},
+		{"missing commit", write("missing.json", `{"commits": [{"sha": "`+strings.Repeat("d", 40)+`", "outcome": "clean"}]}`), "not a commit"},
+		{"unknown field", write("unknown.json", `{"commits": [], "extra": 1}`), `unknown field "extra"`},
+		{"missing file", filepath.Join(dir, "none.json"), "none.json"},
+	} {
+		if code, out, errOut := run("risk", "replay", "--outcomes", c.file, "--store", r.Root); code != 2 || out != "" || !strings.Contains(errOut, c.want) {
+			t.Errorf("%s: exit %d, stdout %q, stderr %q; want 2, nothing, and %q", c.name, code, out, errOut, c.want)
+		}
+	}
+	for _, args := range [][]string{{"risk", "replay"}, {"risk", "replay", "--outcomes", outcomes, "--nope"}, {"risk", "replay", "--outcomes", outcomes, "extra"}} {
+		if code, out, _ := run(args...); code != 2 || out != "" {
+			t.Errorf("%v: exit %d, stdout %q; want 2 and nothing", args, code, out)
+		}
+	}
+}

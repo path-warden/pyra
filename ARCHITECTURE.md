@@ -497,6 +497,9 @@ codeintel.Facts (per file)
   `--analyzer-facts` (`changerisk/facts.go`) merges an external analyzer's symbols and edges into
   that graph by name, after strict validation. Their origin and clamped confidence do not reach
   it.
+- `changerisk/replay.go` runs `Assess` on each commit of an outcomes file, with
+  `Options.CoChangeFrom` set to the commit's parent so that later history does not count, and
+  tabulates each directive code against the outcomes (`pyra risk replay`).
 
 ### Code intelligence (parse on demand)
 

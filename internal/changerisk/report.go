@@ -38,6 +38,12 @@ type Options struct {
 	// edges to the code graph that risk-will-break and the co-change
 	// suppression read (OKF-GRGF6NN9NVWE REQ-1202). Nil adds nothing.
 	Facts *AnalyzerFacts
+	// CoChangeFrom, when set, is the revision the co-change walk starts at
+	// instead of HEAD, so that `pyra risk replay` judges a past commit
+	// without the history after it (OKF-GRGF6NN9NVWE REQ-1401). It is
+	// ignored with HistoryRepo, whose walk starts at the change's own
+	// revision.
+	CoChangeFrom string
 }
 
 func (o Options) withDefaults() Options {
@@ -81,7 +87,7 @@ type Report struct {
 func Assess(repo, storeRoot string, ch Change, st *store.Store, ops *codeintel.Ops, cfg Options) (Report, error) {
 	opts := cfg.withDefaults()
 
-	hist, source, histCh, walkFrom := repo, "store", ch, ""
+	hist, source, histCh, walkFrom := repo, "store", ch, opts.CoChangeFrom
 	anchor, exclude := ch.Anchor()
 	if opts.HistoryRepo != "" {
 		resolved, from, err := historyRevisions(repo, opts.HistoryRepo, ch)

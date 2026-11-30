@@ -798,6 +798,7 @@ In rough order of use. Store-scoped commands default to the current directory (`
 | `pyra rules` | List every rule code a Pyra command can emit, with its default severity, the release that introduced it, the components that emit it, and whether it is deterministic. The catalog version changes whenever a rule is added, removed, or changes meaning. Flag: `--json`. |
 | `pyra require --payload <file>` | Judge one commit range for a publisher: run the gate read-only on the trusted inputs a `pyra.require/v1` payload names, and print `pass`, the blocking codes, and `result_sha256`. Exits 0 on a pass, 1 on a fail, and 2 with no verdict. Flag: `--timeout <duration>` (default `2m`). See [Publisher check](#publisher-check). |
 | `pyra risk [commit \| base..head]` | Score a change for defect risk (repo-relative ranking + PR directives). No arg scores the staged diff. Flags: `--store`, `--baseline`, `--ext`, `--json`, `--analyzer-facts <file>` ([analyzer facts](#analyzer-facts)). |
+| `pyra risk replay --outcomes <file>` | Tabulate how often each change-risk directive fired on commits with each recorded outcome, with precision and recall. Flags: `--store`, `--json`. See [Calibrating directives](#calibrating-directives). |
 | `pyra relationships [store]` | Report and validate the typed relationship graph. Flags: `--validate`, `--summary`, `--json`. |
 
 ### Code intelligence
@@ -1222,6 +1223,25 @@ Change risk ranks a change against the repository's own recent history, and read
 pyra gate . --diff --risk --history-repo /srv/full-clone --read-only
 pyra risk --store . --json --history-repo /srv/full-clone
 ```
+
+### Calibrating directives
+
+`pyra risk replay --outcomes <file>` measures each change-risk directive against what became of past commits. The file lists commits by full commit ID with one recorded outcome each, `reverted`, `fixed_later`, `rejected`, or `clean`:
+
+```json
+{"commits": [{"sha": "<full commit ID>", "outcome": "fixed_later"},
+             {"sha": "<full commit ID>", "outcome": "clean"}]}
+```
+
+```sh
+pyra risk replay --outcomes outcomes.json --store . --json
+```
+
+Each commit is assessed as `pyra risk <sha>` would assess it, except that co-change partners come only from the history before the commit. For each of `risk-governance`, `risk-insufficient-history`, `risk-missing-cochanges`, `risk-missing-tests`, and `risk-will-break`, replay prints how often the code fired and did not fire on each outcome, with precision and recall. `clean` is the negative class and the other three outcomes are positive. Precision is `n/a` (`null` in JSON) when the code never fired, and recall when no commit was positive. Every code is listed, fired or not, and the same inputs give the same bytes.
+
+- The code graph behind `risk-will-break`, the expected test files, and Canon come from the current working tree, not from each commit's tree. A dependent that has since been removed does not count.
+- Each commit costs about as much as one `pyra risk <sha>`.
+- The file is checked strictly: an unknown or repeated key, a short commit ID or a branch, a commit listed twice, or an unknown outcome ends the run with exit status 2. So does a listed commit the repository does not have, or a merge commit, whose diff git does not measure; list the squash commit instead. A root commit is assessed without a ranking.
 
 ### Analyzer facts
 
