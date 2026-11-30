@@ -500,6 +500,10 @@ codeintel.Facts (per file)
 - `changerisk/replay.go` runs `Assess` on each commit of an outcomes file, with
   `Options.CoChangeFrom` set to the commit's parent so that later history does not count, and
   tabulates each directive code against the outcomes (`pyra risk replay`).
+- `changerisk/selftest.go` judges a fixture's fired codes against its `expect.json`;
+  `internal/cli/risk_selftest.go` unpacks the fixture's bundle with `git bundle unbundle` (hardened
+  git refuses the file transport that cloning a bundle needs), applies the patch with
+  `git apply --index`, and assesses the staged change (`pyra risk selftest`).
 
 ### Code intelligence (parse on demand)
 

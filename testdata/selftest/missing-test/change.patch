@@ -1,0 +1,9 @@
+diff --git a/store/a.go b/store/a.go
+index 4febcd63fc4101fcb448413695e48bfb02c9e1f2..5284602bcc2fbbfda2493eb38d3b36ba96ba4cf3 100644
+--- a/store/a.go
++++ b/store/a.go
+@@ -1,3 +1,3 @@
+ package store
+ 
+-func A() int { return 1 }
++func A() int { return 2 }

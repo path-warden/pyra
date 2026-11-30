@@ -799,6 +799,7 @@ In rough order of use. Store-scoped commands default to the current directory (`
 | `pyra require --payload <file>` | Judge one commit range for a publisher: run the gate read-only on the trusted inputs a `pyra.require/v1` payload names, and print `pass`, the blocking codes, and `result_sha256`. Exits 0 on a pass, 1 on a fail, and 2 with no verdict. Flag: `--timeout <duration>` (default `2m`). See [Publisher check](#publisher-check). |
 | `pyra risk [commit \| base..head]` | Score a change for defect risk (repo-relative ranking + PR directives). No arg scores the staged diff. Flags: `--store`, `--baseline`, `--ext`, `--json`, `--analyzer-facts <file>` ([analyzer facts](#analyzer-facts)). |
 | `pyra risk replay --outcomes <file>` | Tabulate how often each change-risk directive fired on commits with each recorded outcome, with precision and recall. Flags: `--store`, `--json`. See [Calibrating directives](#calibrating-directives). |
+| `pyra risk selftest --fixtures <dir>` | Apply each fixture's seeded change to its own repository and check that the expected directives fire and the listed absent ones do not. Exits 0 when every fixture passes, 1 when one fails, and 2 for a malformed fixture. Flag: `--json`. See [Calibrating directives](#calibrating-directives). |
 | `pyra relationships [store]` | Report and validate the typed relationship graph. Flags: `--validate`, `--summary`, `--json`. |
 
 ### Code intelligence
@@ -1242,6 +1243,18 @@ Each commit is assessed as `pyra risk <sha>` would assess it, except that co-cha
 - The code graph behind `risk-will-break`, the expected test files, and Canon come from the current working tree, not from each commit's tree. A dependent that has since been removed does not count.
 - Each commit costs about as much as one `pyra risk <sha>`.
 - The file is checked strictly: an unknown or repeated key, a short commit ID or a branch, a commit listed twice, or an unknown outcome ends the run with exit status 2. So does a listed commit the repository does not have, or a merge commit, whose diff git does not measure; list the squash commit instead. A root commit is assessed without a ranking.
+
+`pyra risk selftest --fixtures <dir>` checks the directives against changes whose defect is known. Each subdirectory of `<dir>` is one fixture:
+
+- `repo.bundle`: a git bundle of the fixture repository, with a `HEAD` (`git bundle create repo.bundle --all`);
+- `change.patch`: the seeded change, as `git diff --cached --binary` writes it;
+- `expect.json`: `{"fire": ["risk-missing-tests"], "absent": ["risk-will-break"]}`.
+
+```sh
+pyra risk selftest --fixtures testdata/selftest
+```
+
+Pyra unpacks each bundle into a temporary repository, which it removes afterwards, applies the patch to the index and the working tree, and assesses the staged change as `pyra risk` does, with the fixture repository's own configuration. A fixture fails when a `fire` code does not fire or an `absent` code does; a code in neither list is printed but does not fail it. The run exits 1 when a fixture fails. Each listed code must be one of the five directive codes, listed once, and a fixture must list at least one. A malformed fixture, a bundle that cannot be unpacked, or a patch that does not apply ends the run with exit status 2 and no report. `testdata/selftest` in this repository holds three fixtures: a missing test, a missing co-change, and a broken dependent.
 
 ### Analyzer facts
 
