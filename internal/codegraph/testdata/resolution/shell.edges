@@ -1,0 +1,21 @@
+# files with symbols
+bin/release
+common/env.sh
+scripts/deploy.sh
+scripts/lib.sh
+tools/escape.sh
+tools/gradlew
+# symbol edges
+bash:bin/release#release@3 -> bash:common/env.sh#setup@2 calls name_unique 0.55
+bash:bin/release#release@3 -> bash:scripts/lib.sh#log@2 calls import_resolved 0.90
+bash:scripts/deploy.sh#deploy@7 -> bash:scripts/deploy.sh#helper@8 calls same_file 0.75
+bash:scripts/deploy.sh#deploy@7 -> bash:scripts/lib.sh#die@3 calls import_resolved 0.90
+bash:scripts/deploy.sh#deploy@7 -> bash:scripts/lib.sh#log@2 calls import_resolved 0.90
+bash:scripts/lib.sh#die@3 -> bash:scripts/lib.sh#log@2 calls same_file 0.75
+# file edges
+bin/release -> common/env.sh
+bin/release -> scripts/lib.sh
+scripts/args.sh -> scripts/lib.sh
+scripts/deploy.sh -> common/env.sh
+scripts/deploy.sh -> scripts/lib.sh
+scripts/quoted.sh -> scripts/lib.sh

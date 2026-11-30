@@ -1,11 +1,14 @@
 package codeintel
 
 import (
+	"bytes"
 	"embed"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -134,6 +137,7 @@ var grammarLoaders = map[string]func() *gts.Language{
 	"c":          grammars.CLanguage,
 	"cpp":        grammars.CppLanguage,
 	"kotlin":     grammars.KotlinLanguage,
+	"bash":       grammars.BashLanguage,
 }
 
 func loadRegistry() (*Registry, error) {
@@ -236,17 +240,22 @@ func (r *Registry) ForFile(path string) (*Language, error) {
 // ForSource is ForFile with the file's content available. A ".h" header is
 // claimed by both C and C++; it is C unless its content carries a C++-only
 // construct (see isCppHeader), so the choice is a deterministic function of
-// the file rather than of grammar registration order.
+// the file rather than of grammar registration order. Bash is exactly the
+// files that design 3.11 names (see bashFile), not every name gotreesitter
+// maps to it.
 func (r *Registry) ForSource(path string, src []byte) (*Language, error) {
 	name := ""
-	if strings.EqualFold(filepath.Ext(path), ".h") {
+	switch {
+	case strings.EqualFold(filepath.Ext(path), ".h"):
 		name = "c"
 		if src != nil && isCppHeader(src) {
 			name = "cpp"
 		}
-	} else {
+	case bashFile(path, src):
+		name = "bash"
+	default:
 		entry := grammars.DetectLanguage(filepath.Base(path))
-		if entry == nil {
+		if entry == nil || entry.Name == "bash" {
 			return nil, fmt.Errorf("%w: %s", ErrUnsupportedLanguage, filepath.Ext(path))
 		}
 		name = entry.Name
@@ -256,6 +265,62 @@ func (r *Registry) ForSource(path string, src []byte) (*Language, error) {
 		return nil, fmt.Errorf("%w: %s", ErrUnsupportedLanguage, name)
 	}
 	return def.resolve(), nil
+}
+
+// bashFile reports whether a file is Bash (OKF-GRGF6NN9NVWE REQ-1201, design
+// 3.11): its extension is .sh or .bash, or it has no extension and its first
+// line runs /bin/sh, /bin/bash, or `/usr/bin/env bash`. Other names that
+// gotreesitter maps to Bash (gradlew, .zshrc, .ksh, profile) are not Bash
+// here unless their first line says so.
+func bashFile(path string, src []byte) bool {
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".sh", ".bash":
+		return true
+	case "":
+		return src != nil && shellShebang(src)
+	}
+	return false
+}
+
+// shellShebang reports whether src begins with `#!/bin/sh`, `#!/bin/bash`, or
+// `#!/usr/bin/env bash`, with any arguments after the interpreter.
+func shellShebang(src []byte) bool {
+	line := src
+	if i := bytes.IndexByte(src, '\n'); i >= 0 {
+		line = src[:i]
+	}
+	rest, ok := strings.CutPrefix(strings.TrimSuffix(string(line), "\r"), "#!")
+	if !ok {
+		return false
+	}
+	f := strings.Fields(rest)
+	switch {
+	case len(f) >= 1 && (f[0] == "/bin/sh" || f[0] == "/bin/bash"):
+		return true
+	case len(f) >= 2 && f[0] == "/usr/bin/env" && f[1] == "bash":
+		return true
+	}
+	return false
+}
+
+// headBytes is how much of an extensionless file is read to find its shebang
+// line.
+const headBytes = 256
+
+// needsHead reports whether path's language depends on its first line: it
+// has no extension, so only a shebang can make it Bash.
+func needsHead(path string) bool { return filepath.Ext(path) == "" }
+
+// readHead returns up to the first headBytes bytes of the file at path.
+func readHead(path string) []byte {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil
+	}
+	defer func() { _ = f.Close() }()
+	buf := make([]byte, headBytes)
+	n, _ := io.ReadFull(f, buf)
+	return buf[:n]
 }
 
 // cppHeaderMarkers are tokens that occur in C++ headers but not in C.

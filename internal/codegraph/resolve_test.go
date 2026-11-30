@@ -87,6 +87,84 @@ func TestResolutionGolden(t *testing.T) {
 	}
 }
 
+// TestInclusionEdgesAreBashOnly: a Bash inclusion is a file edge even with no
+// call into the sourced file, a script that sources itself gains no edge, and
+// a C include still adds a file edge only through a reference, as before.
+func TestInclusionEdgesAreBashOnly(t *testing.T) {
+	g := buildTree(t, map[string]string{
+		"a.c":     "#include \"b.h\"\nint main(void) { return 0; }\n",
+		"b.h":     "int unused(void) { return 0; }\n",
+		"s.sh":    "source ./t.sh\n",
+		"t.sh":    "f() { :; }\n",
+		"self.sh": "source ./self.sh\ng() { :; }\n",
+	})
+	for file, want := range map[string][]string{"a.c": nil, "s.sh": {"t.sh"}, "self.sh": nil} {
+		if got := g.FileEdges[file]; strings.Join(got, ",") != strings.Join(want, ",") {
+			t.Errorf("file edges of %s = %v, want %v", file, got, want)
+		}
+	}
+}
+
+// TestShellResolutionGolden pins the Bash graph (OKF-GRGF6NN9NVWE REQ-1201,
+// design 3.11): which files are Bash, the symbol edges, and the file edges of
+// `source` and `.` inclusions. A literal path resolves against the sourcing
+// file's directory, then the repository root; the dynamic `source "$X"` and
+// `. "$DIR/extra.sh"`, and a missing file, stay unresolved and add no edge
+// and no external node. A call outside any function is not a reference.
+func TestShellResolutionGolden(t *testing.T) {
+	g := buildTree(t, shellFixture())
+	var b strings.Builder
+	b.WriteString("# files with symbols\n")
+	files := make([]string, 0, len(g.Files))
+	for f := range g.Files {
+		files = append(files, f)
+	}
+	for _, f := range sortedStrings(files) {
+		fmt.Fprintf(&b, "%s\n", f)
+	}
+	b.WriteString("# symbol edges\n")
+	b.WriteString(edgeTable(g))
+	b.WriteString("# file edges\n")
+	from := make([]string, 0, len(g.FileEdges))
+	for f := range g.FileEdges {
+		from = append(from, f)
+	}
+	for _, f := range sortedStrings(from) {
+		for _, to := range g.FileEdges[f] {
+			fmt.Fprintf(&b, "%s -> %s\n", f, to)
+		}
+	}
+	compareCompatGoldenFlag(t, filepath.Join("testdata", "resolution", "shell.edges"), b.String(), *updateResolutionGolden)
+}
+
+// shellFixture exercises Bash detection, functions, calls, and inclusions.
+func shellFixture() map[string]string {
+	return map[string]string{
+		"scripts/lib.sh": "#!/bin/bash\nlog() { echo \"$1\"; }\ndie() { log \"fatal: $1\"; exit 1; }\n",
+		"scripts/deploy.sh": "#!/bin/bash\n" +
+			"source ./lib.sh\n" + // the sourcing file's directory
+			". 'common/env.sh'\n" + // the repository root
+			"source \"$X\"\n" + // dynamic
+			". \"$DIR/extra.sh\"\n" + // dynamic
+			"source missing.sh\n" + // no such file
+			"deploy() { log \"deploying\"; die \"x\"; helper; }\n" +
+			"helper() { :; }\n" +
+			"deploy\n", // a top-level call is not a reference
+		"common/env.sh":   "export ENV=prod\nfunction setup { :; }\n",
+		"bin/release":     "#!/usr/bin/env bash\nsource scripts/lib.sh\nrelease() { log \"release\"; setup; }\n",
+		"tools/gradlew":   "#!/bin/sh\nmain() { :; }\n",
+		"tools/notes":     "release() { :; }\n",  // no extension, no shebang: not Bash
+		"tools/.zshrc":    "zsh_only() { :; }\n", // gotreesitter calls it Bash; design 3.11 does not
+		"tools/build.zsh": "zsh_build() { :; }\n",
+		"tools/py":        "#!/usr/bin/env python3\ndef main():\n    pass\n",
+		"tools/escape.sh": "source /etc/profile\nsource ../outside.sh\nescape() { :; }\n",
+		// Only the first argument is the sourced file; a double-quoted literal
+		// path resolves like a bare one.
+		"scripts/args.sh":   "source ./lib.sh scripts/deploy.sh\n",
+		"scripts/quoted.sh": "source \"lib.sh\"\n",
+	}
+}
+
 // newLanguagesFixture exercises C, C++, and Kotlin: includes with
 // header/implementation pairing, class hierarchies, typed locals and members,
 // implicit receivers, and imports.

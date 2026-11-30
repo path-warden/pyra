@@ -45,9 +45,15 @@ type parsed struct {
 // parseFile reads and parses a file once. rel is the path used in symbol-ids.
 func (e *Engine) parseFile(path, rel string) (*parsed, error) {
 	// Resolve the language by name first so unsupported files are rejected
-	// without being read; ".h" headers additionally need their content.
+	// without being read. ".h" headers additionally need their content, and
+	// an extensionless file needs its first line, which can make it Bash.
 	if _, err := e.reg.ForFile(path); err != nil {
-		return nil, err
+		if !needsHead(path) {
+			return nil, err
+		}
+		if _, err := e.reg.ForSource(path, readHead(path)); err != nil {
+			return nil, err
+		}
 	}
 	src, err := os.ReadFile(path)
 	if err != nil {

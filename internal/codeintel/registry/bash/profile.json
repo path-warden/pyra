@@ -1,0 +1,18 @@
+{
+  "function_kinds": [
+    "function_definition"
+  ],
+  "containers": [],
+  "identifier_kinds": [
+    "word"
+  ],
+  "import_strategies": [
+    "shell_source"
+  ],
+  "receivers": [],
+  "loops": [
+    "for_statement",
+    "c_style_for_statement",
+    "while_statement"
+  ]
+}

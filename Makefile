@@ -10,13 +10,13 @@ BINARY := pyra
 export CGO_ENABLED ?= 0
 
 # Code intelligence embeds only the grammars for the default language set —
-# C, C++, Go, Java, JavaScript, Kotlin, Python, Rust, and TypeScript (with TSX)
-# — via gotreesitter's grammar_subset build tags. This keeps the binary lean (a
-# plain `go build` embeds all ~206 grammars, ~2x larger). Keep this list in sync
-# with the registry directories and grammarLoaders in
+# Bash, C, C++, Go, Java, JavaScript, Kotlin, Python, Rust, and TypeScript (with
+# TSX) — via gotreesitter's grammar_subset build tags. This keeps the binary
+# lean (a plain `go build` embeds all ~206 grammars, ~2x larger). Keep this list
+# in sync with the registry directories and grammarLoaders in
 # internal/codeintel/registry.go; TestRegistryMatchesBuildTags enforces it.
 CODEINTEL_TAGS := grammar_subset \
-	grammar_subset_c grammar_subset_cpp grammar_subset_go \
+	grammar_subset_bash grammar_subset_c grammar_subset_cpp grammar_subset_go \
 	grammar_subset_java grammar_subset_javascript grammar_subset_kotlin \
 	grammar_subset_python grammar_subset_rust grammar_subset_typescript \
 	grammar_subset_tsx
