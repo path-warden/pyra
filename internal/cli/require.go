@@ -42,12 +42,7 @@ there is no verdict: the payload is invalid, an input could not be read, the
 gate could not evaluate the change, or the run took longer than --timeout, in
 which case every git process it started is stopped. Nothing is printed on
 standard output then.`,
-	Args: func(_ *cobra.Command, args []string) error {
-		if len(args) > 0 {
-			return requireUsageError(fmt.Errorf("require takes no arguments, got %q", args))
-		}
-		return nil
-	},
+	Args:          noArgsExit2,
 	SilenceUsage:  true,
 	SilenceErrors: true,
 	RunE: func(cmd *cobra.Command, _ []string) error {
@@ -72,10 +67,19 @@ func init() {
 }
 
 // requireUsageError reports a misused command line, which, like every run
-// without a verdict, exits with status 2 (REQ-1302).
+// without a verdict, exits with status 2 (REQ-1302). pyra risk replay and
+// selftest use it too.
 func requireUsageError(err error) error {
 	fmt.Fprintln(os.Stderr, "Error:", err)
 	return &ExitError{Code: 2, Err: err}
+}
+
+// noArgsExit2 is cobra.NoArgs for a command whose misuse exits with status 2.
+func noArgsExit2(cmd *cobra.Command, args []string) error {
+	if len(args) > 0 {
+		return requireUsageError(fmt.Errorf("%s takes no arguments, got %q", cmd.CommandPath(), args))
+	}
+	return nil
 }
 
 // requirePayload is a pyra.require/v1 document. The pointer fields are
