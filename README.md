@@ -794,7 +794,7 @@ In rough order of use. Store-scoped commands default to the current directory (`
 
 | Command | Purpose |
 |---|---|
-| `pyra gate [store]` | Run the unified authority gate (validate + relationships + policy). Exits non-zero on any blocking finding. Flags: `--json`, `--sarif`; change-aware: `--diff` (staged), `--since <ref>`, `--range <base>..<head>`, `--changed <a,b>`; change-risk: `--risk`, `--analyzer-facts <file>`; trusted inputs: `--config <file>`, `--canon-ref <commit>`; history: `--history-repo <path>`; plan scope: `--plan <id>`, `--plan-sha256 <hex>`, `--grounding plan|all`. `--range` cannot be combined with another change source, and a range that does not name two commits exits with status 2. |
+| `pyra gate [store]` | Run the unified authority gate (validate + relationships + policy). Exits non-zero on any blocking finding. Flags: `--json`, `--sarif`; change-aware: `--diff` (staged), `--since <ref>`, `--range <base>..<head>`, `--changed <a,b>`; change-risk: `--risk`, `--analyzer-facts <file>` (with `--risk` or `--evidence`); trusted inputs: `--config <file>`, `--canon-ref <commit>`; history: `--history-repo <path>`; plan scope: `--plan <id>`, `--plan-sha256 <hex>`, `--grounding plan|all`. `--range` cannot be combined with another change source, and a range that does not name two commits exits with status 2. |
 | `pyra rules` | List every rule code a Pyra command can emit, with its default severity, the release that introduced it, the components that emit it, and whether it is deterministic. The catalog version changes whenever a rule is added, removed, or changes meaning. Flag: `--json`. |
 | `pyra risk [commit \| base..head]` | Score a change for defect risk (repo-relative ranking + PR directives). No arg scores the staged diff. Flags: `--store`, `--baseline`, `--ext`, `--json`, `--analyzer-facts <file>` ([analyzer facts](#analyzer-facts)). |
 | `pyra relationships [store]` | Report and validate the typed relationship graph. Flags: `--validate`, `--summary`, `--json`. |
@@ -1224,7 +1224,7 @@ pyra risk --store . --json --history-repo /srv/full-clone
 
 ### Analyzer facts
 
-Pyra parses only the languages its grammars cover. For other files, such as K or SAIL, an external analyzer can describe them in a `pyra.analyzer-facts/v1` document, and `--analyzer-facts <file>` (on `pyra risk`, and on `pyra gate` with `--risk`) adds them to the code graph that `risk-will-break` and the `risk-missing-cochanges` suppression read:
+Pyra parses only the languages its grammars cover. For other files, such as K or SAIL, an external analyzer can describe them in a `pyra.analyzer-facts/v1` document, and `--analyzer-facts <file>` (on `pyra risk`, and on `pyra gate` with `--risk` or `--evidence`) adds them to the code graph that `risk-will-break` and the `risk-missing-cochanges` suppression read:
 
 ```json
 {"schema": "pyra.analyzer-facts/v1", "analyzer": "krust", "files": [
@@ -1243,8 +1243,9 @@ pyra risk --store . --json --analyzer-facts facts.json
 - An edge goes from a name in its own file, `<path>#<name>`, to a name in any file, a file Pyra parses included. Its target becomes a definition of the target file and a reference of the source file, so a change to `server/y.k` lists `server/x.k` as a dependent.
 - `confidence` is clamped to 0.30 to 0.95, and the analyzer names the origin, `external:krust`. The risk graph records names, not edges, so neither changes a finding today.
 - `analyzer` is 1 to 64 letters, digits, `.`, `_`, or `-`.
+- With `--evidence`, a changed file the document describes is not listed in `coverage.unparsed`. Only the `path` matters for that: a file entry with no symbols or edges still counts.
 
-The document is checked strictly before anything runs. An unknown, repeated, or differently cased key, a missing or mistyped field, a path outside the repository, an edge from another file, or data after the document ends the run with exit status 2, and none of the document is used. `--analyzer-facts` without `--risk`, or with `--recursive`, also exits with status 2.
+The document is checked strictly before anything runs. An unknown, repeated, or differently cased key, a missing or mistyped field, a path outside the repository, an edge from another file, or data after the document ends the run with exit status 2, and none of the document is used. On `pyra gate`, `--analyzer-facts` without `--risk` or `--evidence`, or with `--recursive`, also exits with status 2.
 
 ### Plan scope
 
@@ -1279,6 +1280,7 @@ pyra gate . --range "$BASE..$HEAD" --risk --canon-ref "$BASE" --evidence evidenc
 | `inputs.canon` | Where Canon came from (`worktree` or `commit`, with `ref`), the number of artifacts, and the Canon digest. |
 | `inputs.history` | With `--risk`: `source` (`store` or `history_repo`), `shallow`, `partial`, and `sampled` baseline commits. |
 | `subject` | `kind` (`staged`, `range`, `since`, `files`, or `none`), the `base` and `head` commit IDs, `diff_sha256`, and `changed_files`. |
+| `coverage.unparsed` | The changed files, sorted, that no built-in grammar parses and no [analyzer fact](#analyzer-facts) describes, documentation and configuration included. A file is classified as it is in the working tree, and one that is not there, such as a deleted file, by its name. An empty list without a change source. |
 | `result` | `passed`, `blocking`, `advisory`, and the `issues`, each with `code`, `severity` (`error` blocks), `path`, `line`, typed `facts`, and `message`. |
 | `result_sha256` | The SHA-256 of the result section, so a decision can be bound to it without storing the document. |
 

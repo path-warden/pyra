@@ -336,6 +336,8 @@ so the gate's default output is unchanged.
   finding into `pyra.evidence/v1`, in canonical JSON: sorted keys, no clock, and a
   `result_sha256` over the compact result section. The codes are held to `internal/rulecatalog`,
   whose test scans the linked packages for every code they can emit.
+- **Coverage**: `coverage.unparsed` lists the changed files that no grammar parses and no
+  `--analyzer-facts` document describes, so a consumer can see what the code checks did not read.
 - **Exit status 2** means the gate could not evaluate the change as asked, distinct from status 1,
   a gate that ran and blocked.
 

@@ -3,10 +3,14 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"path/filepath"
+	"sort"
 	"time"
 
 	"github.com/chasedputnam/pyra/internal/canon"
 	"github.com/chasedputnam/pyra/internal/changegate"
+	"github.com/chasedputnam/pyra/internal/changerisk"
+	"github.com/chasedputnam/pyra/internal/codeintel"
 	"github.com/chasedputnam/pyra/internal/evidence"
 	"github.com/chasedputnam/pyra/internal/statepath"
 	"github.com/chasedputnam/pyra/internal/trusted"
@@ -33,7 +37,7 @@ func checkEvidenceFlags(path, evalTime string, recursive bool) error {
 // writeEvidence builds the evidence document for one gate run and writes it
 // atomically to path, which read-only mode allows because the caller named it
 // (OKF-GRGF6NN9NVWE REQ-302, REQ-702).
-func writeEvidence(path, evalTime, storeRoot string, inputs trusted.Resolved, src changegate.Source, on, risk bool, checks gateChecks, run gateRun) error {
+func writeEvidence(path, evalTime, storeRoot string, inputs trusted.Resolved, src changegate.Source, on, risk bool, checks gateChecks, run gateRun, facts *changerisk.AnalyzerFacts) error {
 	subject, err := changegate.DescribeSubject(storeRoot, src, on)
 	if err != nil {
 		return err
@@ -57,6 +61,7 @@ func writeEvidence(path, evalTime, storeRoot string, inputs trusted.Resolved, sr
 		Grounding:      checks.Grounding,
 		Subject:        subject,
 		ChangedFiles:   run.Changed,
+		Unparsed:       unparsedFiles(storeRoot, run.Files, facts),
 		Result:         run.Result,
 	}
 	if run.Risk != nil {
@@ -81,4 +86,25 @@ func writeEvidence(path, evalTime, storeRoot string, inputs trusted.Resolved, sr
 		return err
 	}
 	return nil
+}
+
+// unparsedFiles returns, sorted, the changed files that no built-in grammar
+// parses and facts does not describe (OKF-GRGF6NN9NVWE REQ-1204). Files in no
+// programming language, such as documentation and configuration, are listed
+// too. A file is classified as it is in the working tree, as the code graph
+// reads it; a file that is not there, such as a deleted one, by its name.
+func unparsedFiles(storeRoot string, files []string, facts *changerisk.AnalyzerFacts) []string {
+	reg := codeintel.DefaultRegistry()
+	var out []string
+	for _, f := range files {
+		if facts.Covers(f) {
+			continue
+		}
+		if _, parsed := reg.LanguageOfFile(filepath.Join(storeRoot, filepath.FromSlash(f))); parsed {
+			continue
+		}
+		out = append(out, f)
+	}
+	sort.Strings(out)
+	return out
 }
