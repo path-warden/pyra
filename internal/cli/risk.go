@@ -36,6 +36,7 @@ func init() {
 	riskCmd.Flags().Bool("json", false, "Output the report as JSON")
 	riskCmd.Flags().String("history-repo", "", "Read the baseline, co-change partners, and author experience from this full clone instead of the store")
 	riskCmd.Flags().String("config", "", "Read the configuration from this file and ignore the store's .okf/config.yaml")
+	riskCmd.Flags().String("analyzer-facts", "", "Merge the symbols and edges of this pyra.analyzer-facts/v1 document into the code graph that risk-will-break reads")
 }
 
 func runRisk(cmd *cobra.Command, args []string) error {
@@ -66,6 +67,10 @@ func runRisk(cmd *cobra.Command, args []string) error {
 		}
 		return &ExitError{Code: 2, Err: fmt.Errorf("%s: %s", changerisk.CodeInvalidTestMapping, strings.Join(msgs, "; "))}
 	}
+	facts, err := loadAnalyzerFacts(cmd)
+	if err != nil {
+		return err
+	}
 	// Load the store best-effort: risk works without Canon (governance simply
 	// yields nothing).
 	var st *store.Store
@@ -81,6 +86,7 @@ func runRisk(cmd *cobra.Command, args []string) error {
 		Exts:        splitList(extStr),
 		HistoryRepo: historyRepo,
 		TestMapping: cfg.ChangeRisk.TestMapping,
+		Facts:       facts,
 	})
 	if cannotEvaluate(err) {
 		return &ExitError{Code: 2, Err: err}
