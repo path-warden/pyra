@@ -64,6 +64,9 @@ var ErrUnsafeFilterName = errors.New("gitexec: refusing to run git: the reposito
 func (r Runner) probeFilters(ctx context.Context) (drivers []string, includes bool, err error) {
 	cmd := exec.CommandContext(ctx, "git", build(r.Dir, nil, []string{"config", "-z", "--get-regexp", filterProbe})...)
 	cmd.Env = Environ(r.Env...)
+	if processContextSet() {
+		cmd.WaitDelay = processWaitDelay
+	}
 	out, err := cmd.Output()
 	if err != nil {
 		var exit *exec.ExitError

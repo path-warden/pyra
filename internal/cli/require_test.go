@@ -11,6 +11,7 @@ import (
 	"github.com/chasedputnam/pyra/internal/canon/gate"
 	"github.com/chasedputnam/pyra/internal/canon/model"
 	"github.com/chasedputnam/pyra/internal/evidence"
+	"github.com/chasedputnam/pyra/internal/gitexec"
 	"github.com/chasedputnam/pyra/internal/statepath"
 	"github.com/chasedputnam/pyra/internal/testkit"
 )
@@ -172,6 +173,10 @@ func TestRequireForcesReadOnly(t *testing.T) {
 	}
 	if !statepath.ReadOnly() {
 		t.Error("require ran without read-only mode")
+	}
+	// Its deadline does not outlive the run.
+	if _, err := (gitexec.Runner{Dir: r.Root}).Output("rev-parse", "HEAD"); err != nil {
+		t.Errorf("a git command after require failed: %v", err)
 	}
 
 	// A run that leaves a temporary path prints no verdict.
