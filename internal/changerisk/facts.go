@@ -1,8 +1,6 @@
 package changerisk
 
 import (
-	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -12,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/chasedputnam/pyra/internal/codegraph"
+	"github.com/chasedputnam/pyra/internal/strictjson"
 )
 
 // AnalyzerFactsSchema is the schema of an --analyzer-facts document
@@ -97,18 +96,8 @@ func LoadAnalyzerFacts(file string) (*AnalyzerFacts, error) {
 // missing or mistyped field, and data after the document are refused
 // (REQ-1203).
 func ParseAnalyzerFacts(data []byte) (*AnalyzerFacts, error) {
-	dec := json.NewDecoder(bytes.NewReader(data))
-	dec.UseNumber()
-	if err := checkShape(dec, docShape, "document"); err != nil {
-		return nil, err
-	}
-	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		return nil, errors.New("data after the document")
-	}
 	var f AnalyzerFacts
-	strict := json.NewDecoder(bytes.NewReader(data))
-	strict.DisallowUnknownFields()
-	if err := strict.Decode(&f); err != nil {
+	if err := strictjson.Decode(data, docShape, "document", &f); err != nil {
 		return nil, err
 	}
 	if err := f.validate(); err != nil {
@@ -199,94 +188,21 @@ func splitFactRef(ref string) (string, string, error) {
 	return p, name, nil
 }
 
-// shape describes one JSON value of the schema: an object with exactly
-// these fields, an array of elem, a string, or a number.
-type shape struct {
-	kind     string // "object", "array", "string", "number"
-	fields   map[string]*shape
-	required []string
-	elem     *shape
-}
-
 var (
-	symbolShape = &shape{kind: "object", fields: map[string]*shape{"name": {kind: "string"}, "line": {kind: "number"}}, required: []string{"name", "line"}}
-	edgeShape   = &shape{kind: "object", fields: map[string]*shape{"from": {kind: "string"}, "to": {kind: "string"}, "confidence": {kind: "number"}}, required: []string{"from", "to", "confidence"}}
-	fileShape   = &shape{kind: "object", fields: map[string]*shape{
-		"path":     {kind: "string"},
-		"language": {kind: "string"},
-		"symbols":  {kind: "array", elem: symbolShape},
-		"edges":    {kind: "array", elem: edgeShape},
-	}, required: []string{"path", "language"}}
-	docShape = &shape{kind: "object", fields: map[string]*shape{
-		"schema":   {kind: "string"},
-		"analyzer": {kind: "string"},
-		"files":    {kind: "array", elem: fileShape},
-	}, required: []string{"schema", "analyzer", "files"}}
+	symbolShape = &strictjson.Shape{Kind: strictjson.Object, Fields: map[string]*strictjson.Shape{"name": {Kind: strictjson.String}, "line": {Kind: strictjson.Number}}, Required: []string{"name", "line"}}
+	edgeShape   = &strictjson.Shape{Kind: strictjson.Object, Fields: map[string]*strictjson.Shape{"from": {Kind: strictjson.String}, "to": {Kind: strictjson.String}, "confidence": {Kind: strictjson.Number}}, Required: []string{"from", "to", "confidence"}}
+	fileShape   = &strictjson.Shape{Kind: strictjson.Object, Fields: map[string]*strictjson.Shape{
+		"path":     {Kind: strictjson.String},
+		"language": {Kind: strictjson.String},
+		"symbols":  {Kind: strictjson.Array, Elem: symbolShape},
+		"edges":    {Kind: strictjson.Array, Elem: edgeShape},
+	}, Required: []string{"path", "language"}}
+	docShape = &strictjson.Shape{Kind: strictjson.Object, Fields: map[string]*strictjson.Shape{
+		"schema":   {Kind: strictjson.String},
+		"analyzer": {Kind: strictjson.String},
+		"files":    {Kind: strictjson.Array, Elem: fileShape},
+	}, Required: []string{"schema", "analyzer", "files"}}
 )
-
-// checkShape reads one value from dec and checks it against s: exact keys,
-// none twice, every required one present, and the right JSON type. at names
-// the value in errors.
-func checkShape(dec *json.Decoder, s *shape, at string) error {
-	tok, err := dec.Token()
-	if err != nil {
-		return fmt.Errorf("%s: %w", at, err)
-	}
-	switch s.kind {
-	case "object":
-		if d, ok := tok.(json.Delim); !ok || d != '{' {
-			return fmt.Errorf("%s: want an object", at)
-		}
-		seen := map[string]bool{}
-		for dec.More() {
-			kt, err := dec.Token()
-			if err != nil {
-				return fmt.Errorf("%s: %w", at, err)
-			}
-			key, _ := kt.(string)
-			field, ok := s.fields[key]
-			switch {
-			case !ok:
-				return fmt.Errorf("%s: unknown field %q", at, key)
-			case seen[key]:
-				return fmt.Errorf("%s: field %q appears twice", at, key)
-			}
-			seen[key] = true
-			if err := checkShape(dec, field, at+"."+key); err != nil {
-				return err
-			}
-		}
-		if _, err := dec.Token(); err != nil {
-			return fmt.Errorf("%s: %w", at, err)
-		}
-		for _, r := range s.required {
-			if !seen[r] {
-				return fmt.Errorf("%s: missing field %q", at, r)
-			}
-		}
-	case "array":
-		if d, ok := tok.(json.Delim); !ok || d != '[' {
-			return fmt.Errorf("%s: want an array", at)
-		}
-		for i := 0; dec.More(); i++ {
-			if err := checkShape(dec, s.elem, fmt.Sprintf("%s[%d]", at, i)); err != nil {
-				return err
-			}
-		}
-		if _, err := dec.Token(); err != nil {
-			return fmt.Errorf("%s: %w", at, err)
-		}
-	case "string":
-		if _, ok := tok.(string); !ok {
-			return fmt.Errorf("%s: want a string", at)
-		}
-	case "number":
-		if _, ok := tok.(json.Number); !ok {
-			return fmt.Errorf("%s: want a number", at)
-		}
-	}
-	return nil
-}
 
 // withFacts merges facts into g by name, as a grammar's definitions and
 // references are (design 3.11): each symbol is a definition of its file, and

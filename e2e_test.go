@@ -1856,3 +1856,117 @@ func TestAnalyzerFactsThroughTheCLI(t *testing.T) {
 		}
 	}
 }
+
+// TestRequireThroughTheCLI (OKF-GRGF6NN9NVWE REQ-1301, REQ-1302, REQ-1304):
+// `pyra require` judges the payload's range with its trusted Canon commit and
+// plan, prints the verdict, and exits 0 on a pass and 1 on a fail; its
+// result_sha256 is the gate's evidence value; it writes nothing; and when
+// there is no verdict it prints nothing on standard output and exits 2.
+func TestRequireThroughTheCLI(t *testing.T) {
+	testkit.HermeticGit(t)
+	const id = "OKF-0000000PLN02"
+	plan := func(files string) string {
+		return "---\nschema_version: 1\nid: " + id + "\ntype: decision\n---\n\n# Plan\n\n## Status\n\nAccepted\n\n## Context\n\nThe change edits " + files + ".\n\nIt meets REQ-777.\n\n## Decision\n\nWe SHALL edit only those files.\n\n## Consequences\n\nA small change.\n"
+	}
+	r := testkit.NewGitRepo(t)
+	base := r.Commit("approved plan", map[string]string{
+		"canon/plan.md": plan("store/a.go"),
+		"store/a.go":    "package store\n",
+		"store/b.go":    "package store\n",
+		"store/c.go":    "package store\n",
+	})
+	// The change widens its own plan and edits two files outside the approved one.
+	head := r.Commit("change", map[string]string{
+		"canon/plan.md": plan("store/a.go, store/b.go, and store/c.go"),
+		"store/a.go":    "package store // a\n",
+		"store/b.go":    "package store // b\n",
+		"store/c.go":    "package store // c\n",
+	})
+	dir := t.TempDir()
+	payload := func(name, extra string) string {
+		p := filepath.Join(dir, name)
+		body := `{"schema": "pyra.require/v1", "repo": "` + r.Root + `", "base": "` + base + `", "head": "` + head + `", "canon_ref": "` + base + `"` + extra + `}`
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	run := func(args ...string) (int, string, string) {
+		t.Helper()
+		cmd := exec.Command(testBinaryPath, args...)
+		var stdout, stderr bytes.Buffer
+		cmd.Stdout, cmd.Stderr = &stdout, &stderr
+		err := cmd.Run()
+		var exit *exec.ExitError
+		if errors.As(err, &exit) {
+			return exit.ExitCode(), stdout.String(), stderr.String()
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		return 0, stdout.String(), stderr.String()
+	}
+	status := r.Git("status", "--porcelain", "--ignored")
+
+	type verdict struct {
+		Pass         bool     `json:"pass"`
+		Blocking     []string `json:"blocking"`
+		ResultSHA256 string   `json:"result_sha256"`
+	}
+	parse := func(out string) verdict {
+		t.Helper()
+		var v verdict
+		dec := json.NewDecoder(strings.NewReader(out))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&v); err != nil || strings.Count(out, "\n") != 1 {
+			t.Fatalf("verdict %q is not one line of JSON: %v", out, err)
+		}
+		return v
+	}
+
+	code, out, errOut := run("require", "--payload", payload("pass.json", `, "risk": true`))
+	if v := parse(out); code != 0 || !v.Pass || len(v.Blocking) != 0 || len(v.ResultSHA256) != 64 || errOut != "" {
+		t.Errorf("no plan, with change risk: exit %d, verdict %+v, stderr %q; want 0 and a pass", code, v, errOut)
+	}
+
+	wrong := strings.Repeat("0", 64)
+	code, out, _ = run("require", "--payload", payload("blocked.json", `, "plan": {"id": "`+id+`", "sha256": "`+wrong+`"}`))
+	blocked := parse(out)
+	if code != 1 || blocked.Pass || !slices.Equal(blocked.Blocking, []string{"change-outside-plan", "plan-digest-mismatch"}) {
+		t.Errorf("plan from the trusted commit: exit %d, verdict %+v; want 1 with each blocking code once, sorted", code, blocked)
+	}
+	ev := filepath.Join(dir, "evidence.json")
+	_, _, _ = run("gate", r.Root, "--range", base+".."+head, "--canon-ref", base, "--plan", id, "--plan-sha256", wrong, "--evidence", ev, "--read-only")
+	data, err := os.ReadFile(ev)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), `"result_sha256": "`+blocked.ResultSHA256+`"`) || !strings.Contains(string(data), `"requirement": "REQ-777"`) {
+		t.Errorf("require's result_sha256 %s is not the gate's for the same inputs, plan grounding included:\n%s", blocked.ResultSHA256, data)
+	}
+
+	// --read-only is forced: no state directory, nothing in the repository.
+	if got := r.Git("status", "--porcelain", "--ignored"); got != status {
+		t.Errorf("require changed the repository:\n%s\nwas:\n%s", got, status)
+	}
+
+	absent := filepath.Join(dir, "absent.json")
+	absentBody := `{"schema": "pyra.require/v1", "repo": "` + r.Root + `", "base": "` + strings.Repeat("d", 40) + `", "head": "` + head + `", "canon_ref": "` + base + `"}`
+	if err := os.WriteFile(absent, []byte(absentBody), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ name, payload, want string }{
+		{"unknown field", payload("unknown.json", `, "evidence": "/tmp/e.json"`), `unknown field "evidence"`},
+		{"base not in the repository", absent, "does not name a commit"},
+		{"missing config", payload("config.json", `, "config": "`+filepath.Join(dir, "none.yaml")+`"`), "--config"},
+		{"missing payload", filepath.Join(dir, "none.json"), "none.json"},
+	} {
+		code, out, errOut := run("require", "--payload", c.payload)
+		if code != 2 || out != "" || !strings.Contains(errOut, c.want) {
+			t.Errorf("%s: exit %d, stdout %q, stderr %q; want 2, nothing on stdout, and %q", c.name, code, out, errOut, c.want)
+		}
+	}
+	if code, out, _ := run("require"); code != 2 || out != "" {
+		t.Errorf("no --payload: exit %d, stdout %q; want 2 and nothing", code, out)
+	}
+}
