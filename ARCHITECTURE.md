@@ -218,7 +218,7 @@ scheme, output shapes, and extraction semantics mirror grove for parity.
 |---|---|
 | `codeintel.go` | Package doc + the output types (`Symbol`, `Defect`, `SourceResult`, `CallSite`, `FileMap`/`MapEntry`, `DefinitionResult`). |
 | `symbolid.go` | The `symbol-id` scheme `<lang>:<relpath>#<name>@<line>` (1-based): `FormatID`, and the two distinct parsers `ParseID` and `ParsePos`. |
-| `registry.go` + `registry/<lang>/` | `//go:embed`-ed per-language `tags.scm`/`locals.scm`/`imports.scm`/`types.scm` + `profile.json` (function kinds, containers, receiver fields, self names, import strategies); resolves a file to its grammar (via gotreesitter) and query set, reports `CoverageTier` (`full`/`partial`/`unparsed`). Default set: C, C++, Go, Java, JavaScript, Kotlin, Python, Rust, TypeScript, TSX. Every query file was authored for Pyra from grammar node types. |
+| `registry.go` + `registry/<lang>/` | `//go:embed`-ed per-language `tags.scm`/`locals.scm`/`imports.scm`/`types.scm` + `profile.json` (function kinds, containers, receiver fields, self names, import strategies); resolves a file to its grammar (via gotreesitter) and query set, reports `CoverageTier` (`full`/`partial`/`unparsed`). Default set: Bash, C, C++, Go, Java, JavaScript, Kotlin, Python, Rust, TypeScript, TSX. Every query file was authored for Pyra from grammar node types. |
 | `engine.go`, `resolve.go` | Parse-on-demand extraction (tags query → `Symbol`s, parent via `containers`, receiver of member references, overlap dedup), `Check` (ERROR/MISSING), and scope-aware `definition --at` resolution. |
 | `ops.go`, `opshelpers.go`, `imports.go`, `ignore.go` | The seven operations, `.gitignore`-aware/root-confined directory walks, and import-edge resolution for `definition --at` (`dotted_package` / `relative_path`). |
 | `facts.go`, `importres.go`, `manifests.go`, `coverage.go` | Graph-resolution inputs: per-file `Facts` (Map entries plus reference sites with receivers and local bindings, import bindings, re-exports, type bindings, return types, method owners); `ImportResolver` with the `dotted_package`, `py_init_reexport`, `relative_path`, `tsconfig_paths`, `package_workspaces`, `js_barrel`, `go_module`, `jvm_package_dir`, `c_include`, and `rust_module` strategies, reading each manifest once; `LanguageCoverage` for `pyra doctor`/`pyra intel status`. |
@@ -486,6 +486,9 @@ codeintel.Facts (per file)
   Schema-1 snapshots are still read; their edges count as `name_unique` and tool results report
   `evidence_basis: legacy_snapshot`.
 - `changerisk` keeps its private name-based graph, so `pyra gate --risk` is unaffected.
+  `--analyzer-facts` (`changerisk/facts.go`) merges an external analyzer's symbols and edges into
+  that graph by name, after strict validation. Their origin and clamped confidence do not reach
+  it.
 
 ### Code intelligence (parse on demand)
 
