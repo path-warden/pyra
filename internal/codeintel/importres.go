@@ -23,6 +23,9 @@ const (
 	StrategyJVMPackageDir     = "jvm_package_dir"
 	StrategyCInclude          = "c_include"
 	StrategyRustModule        = "rust_module"
+	// StrategyShellSource resolves Bash `source` and `.` (OKF-GRGF6NN9NVWE
+	// REQ-1201, design 3.11).
+	StrategyShellSource = "shell_source"
 )
 
 // maxReExportDepth bounds re-export chains (barrels, package __init__).
@@ -209,6 +212,8 @@ func (r *ImportResolver) resolve(from *FileFacts, im ImportFact, depth int) Impo
 		files, ext = r.resolveCInclude(fileDir, im)
 	case has(strategies, StrategyRustModule):
 		return r.resolveRust(from, im)
+	case has(strategies, StrategyShellSource):
+		files = r.resolveShellSource(fileDir, im.Module)
 	default:
 		return ImportTarget{}
 	}
@@ -559,6 +564,23 @@ func (r *ImportResolver) resolveCInclude(fileDir string, im ImportFact) ([]strin
 		}
 	}
 	return nil, &ExternalRef{Ecosystem: "c", Package: header}
+}
+
+// resolveShellSource resolves the literal path of a Bash `source FILE` or
+// `. FILE` against the sourcing file's directory, then the repository root
+// (design 3.11). A path that names no repository file, an absolute path
+// included, stays unresolved and adds no external node: a sourced file is not
+// a package.
+func (r *ImportResolver) resolveShellSource(fileDir, module string) []string {
+	if module == "" || path.IsAbs(module) {
+		return nil
+	}
+	for _, base := range []string{fileDir, "."} {
+		if found := r.existing([]string{path.Join(base, module)}); len(found) > 0 {
+			return found
+		}
+	}
+	return nil
 }
 
 // implementationElsewhere returns the one parsed implementation file named

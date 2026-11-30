@@ -24,13 +24,14 @@ var unparsedExtensions = map[string]string{
 	".sc": "scala", ".dart": "dart", ".m": "objc", ".mm": "objcpp", ".lua": "lua",
 	".pl": "perl", ".pm": "perl", ".r": "r", ".jl": "julia", ".ex": "elixir", ".exs": "elixir",
 	".erl": "erlang", ".hs": "haskell", ".clj": "clojure", ".fs": "fsharp", ".vb": "vb",
-	".groovy": "groovy", ".sh": "shell", ".bash": "shell", ".zig": "zig", ".nim": "nim",
+	".groovy": "groovy", ".zig": "zig", ".nim": "nim",
 	".ml": "ocaml", ".vue": "vue", ".svelte": "svelte", ".jsx": "javascript-jsx",
 }
 
 // LanguageOf returns the language of path and whether the registry parses it.
-// src is needed only to classify ".h" headers and may be nil otherwise. It
-// returns "" for files that are not source code in a known language.
+// src is needed only to classify ".h" headers and extensionless files (whose
+// shebang can make them Bash), and may be nil otherwise. It returns "" for
+// files that are not source code in a known language.
 func (r *Registry) LanguageOf(path string, src []byte) (string, bool) {
 	if lang, err := r.ForSource(path, src); err == nil {
 		return lang.Name, true
@@ -41,6 +42,20 @@ func (r *Registry) LanguageOf(path string, src []byte) (string, bool) {
 	return "", false
 }
 
+// LanguageOfFile is LanguageOf for a file on disk: it reads the content that
+// LanguageOf needs, the whole of a ".h" header or the first line of an
+// extensionless file. A file it cannot read is judged by its name.
+func (r *Registry) LanguageOfFile(path string) (string, bool) {
+	var src []byte
+	switch {
+	case strings.EqualFold(filepath.Ext(path), ".h"):
+		src, _ = os.ReadFile(path)
+	case needsHead(path):
+		src = readHead(path)
+	}
+	return r.LanguageOf(path, src)
+}
+
 // LanguageCoverage walks the working root (honoring .gitignore) and reports,
 // for each source language present, its coverage tier and file count, sorted
 // by language.
@@ -49,11 +64,7 @@ func (o *Ops) LanguageCoverage(ctx context.Context) ([]LanguageCoverage, error) 
 	counts := map[string]int{}
 	tiers := map[string]string{}
 	err := o.WalkFiles(ctx, "", func(path, rel string) error {
-		var src []byte
-		if strings.EqualFold(filepath.Ext(path), ".h") {
-			src, _ = os.ReadFile(path)
-		}
-		lang, parsed := reg.LanguageOf(path, src)
+		lang, parsed := reg.LanguageOfFile(path)
 		if lang == "" {
 			return nil
 		}

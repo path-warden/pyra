@@ -14,7 +14,7 @@ import (
 // defaultLanguageSet is the set `make build` parses (OKF-N3GWW3KZRC56
 // REQ-501). TSX has its own grammar and registry entry but is documented as
 // part of TypeScript.
-var defaultLanguageSet = []string{"c", "cpp", "go", "java", "javascript", "kotlin", "python", "rust", "tsx", "typescript"}
+var defaultLanguageSet = []string{"bash", "c", "cpp", "go", "java", "javascript", "kotlin", "python", "rust", "tsx", "typescript"}
 
 func repoRoot(t *testing.T) string {
 	t.Helper()

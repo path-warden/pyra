@@ -122,7 +122,7 @@ Every result carries a stable **symbol-id** — `<lang>:<relpath>#<name>@<line>`
 > [!TIP]
 > This is deliberately *not* an LSP: it is purely syntactic, token-cheap, and offline. It replaces an agent's habit of grepping and reading whole files with one symbol at a time, by exact bytes. It never mutates source, honors `.gitignore`, and confines traversal to the working root.
 
-The default build parses nine languages: **C, C++, Go, Java, JavaScript, Kotlin, Python, Rust, and TypeScript** (including TSX). `.h` headers are read as C unless they contain C++-only constructs such as `class`, `namespace`, or `template<`. Other languages require building from source (see [Additional Language Grammar Inclusions](#additional-language-grammar-inclusions)).
+The default build parses ten languages: **Bash, C, C++, Go, Java, JavaScript, Kotlin, Python, Rust, and TypeScript** (including TSX). `.h` headers are read as C unless they contain C++-only constructs such as `class`, `namespace`, or `template<`. A file is Bash when its extension is `.sh` or `.bash`, or when it has no extension and its first line is `#!/bin/sh`, `#!/bin/bash`, or `#!/usr/bin/env bash`, with any arguments. Other shell files, such as `.zsh`, `.ksh`, or `.zshrc`, are not parsed. Bash functions are definitions and commands are calls. `source FILE` and `. FILE` with a literal path include FILE, found in the sourcing file's directory or else at the repository root: calls into it resolve as `import_resolved`, and the sourcing file gains a file edge to it. A path built from a variable, such as `source "$X"`, is not resolved. Calls outside any function are not part of the graph. Other languages require building from source (see [Additional Language Grammar Inclusions](#additional-language-grammar-inclusions)).
 
 `pyra doctor` and `pyra intel status` report each language present in the repository with its file count and one of three **coverage tiers**:
 
@@ -552,9 +552,10 @@ The binary is **pure Go**, and cross-compiles to every target with a plain `go b
 
 ```text
 grammar_subset
-grammar_subset_c grammar_subset_cpp grammar_subset_go grammar_subset_java
-grammar_subset_javascript grammar_subset_kotlin grammar_subset_python
-grammar_subset_rust grammar_subset_typescript grammar_subset_tsx
+grammar_subset_bash grammar_subset_c grammar_subset_cpp grammar_subset_go
+grammar_subset_java grammar_subset_javascript grammar_subset_kotlin
+grammar_subset_python grammar_subset_rust grammar_subset_typescript
+grammar_subset_tsx
 ```
 
 A plain `go install`/`go build` without those tags embeds the runtime's full grammar set and produces a binary about twice as large. It still parses only the default languages, because a language also needs a registry entry in `internal/codeintel/registry/<language>/` (`tags.scm`, `imports.scm`, `locals.scm`, `types.scm`, and `profile.json`) and a loader in `internal/codeintel/registry.go`. `TestRegistryMatchesBuildTags` fails when a registry entry has no matching Makefile tag. `make size-check` fails when the `make build` binary grows more than 35% past the committed baseline in `internal/codeintel/testdata/size_baseline.txt`.
@@ -844,7 +845,7 @@ Symbol nodes (keyed by symbol-id) + file nodes. A reference creates an edge to e
 | `name_unique` | 0.55 | It is the only matching definition in the repository. |
 | `name_ambiguous` | 0.30 | One of several matches, and nothing stronger selected it (or something selected another). |
 
-Edge kinds are `calls`, `references`, `imports`, `extends`, `implements`, and `type_use`. An import that no repository file defines becomes an **external package node**, `external:<ecosystem>:<package>` (for example `external:npm:react` or `external:go:github.com/spf13/cobra`), reached by an `imports` edge. Import resolution follows `tsconfig`/`jsconfig` path aliases, `package.json` and `pnpm-workspace.yaml` workspaces, `go.mod` module paths, JavaScript/TypeScript re-export barrels and Python package `__init__` re-exports (up to five levels), Java and Kotlin package directories, Rust module paths, and C/C++ `#include`s, including the `-I`, `-iquote`, and `-isystem` directories of any `compile_commands.json` at the repository root or one directory below it. `pyra doctor` reports a manifest it cannot parse.
+Edge kinds are `calls`, `references`, `imports`, `extends`, `implements`, and `type_use`. An import that no repository file defines becomes an **external package node**, `external:<ecosystem>:<package>` (for example `external:npm:react` or `external:go:github.com/spf13/cobra`), reached by an `imports` edge. Import resolution follows `tsconfig`/`jsconfig` path aliases, `package.json` and `pnpm-workspace.yaml` workspaces, `go.mod` module paths, JavaScript/TypeScript re-export barrels and Python package `__init__` re-exports (up to five levels), Java and Kotlin package directories, Rust module paths, C/C++ `#include`s, including the `-I`, `-iquote`, and `-isystem` directories of any `compile_commands.json` at the repository root or one directory below it, and Bash `source` and `.` with a literal path. `pyra doctor` reports a manifest it cannot parse.
 
 Analyses are standard and self-contained — PageRank, deterministic label propagation, Tarjan SCC, and entry-point reachability (whose unreachable set feeds dead-code detection). They use every edge regardless of confidence and never include external nodes, so their output is unchanged by edge resolution. Betweenness centrality and Leiden are intentionally deferred.
 

@@ -165,8 +165,32 @@ var metricsProfiles = map[string]metricsProfile{
 			}
 		},
 	},
-	"c":   cMetricsProfile(false),
-	"cpp": cMetricsProfile(true),
+	"c":    cMetricsProfile(false),
+	"cpp":  cMetricsProfile(true),
+	"bash": bashMetricsProfile(),
+}
+
+// bashMetricsProfile counts Bash branches: if, elif, and loops nest; a case
+// statement nests and each of its items is a branch; && and || in a command
+// list or a [[ ]] test are boolean operators. Bash functions declare no
+// parameters.
+func bashMetricsProfile() metricsProfile {
+	return metricsProfile{
+		control:  toSet([]string{"if_statement", "elif_clause", "for_statement", "c_style_for_statement", "while_statement"}),
+		nestOnly: toSet([]string{"case_statement"}),
+		caseKind: toSet([]string{"case_item"}),
+		countBoolOp: func(n *gts.Node, p *parsed) bool {
+			if t := n.Type(p.lang.Grammar); t != "list" && t != "binary_expression" {
+				return false
+			}
+			for i := 0; i < int(n.ChildCount()); i++ {
+				if op := n.Child(i).Type(p.lang.Grammar); op == "&&" || op == "||" {
+					return true
+				}
+			}
+			return false
+		},
+	}
 }
 
 // memberAccess collects `<self>.<field>` accesses for LCOM cohesion, for

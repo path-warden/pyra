@@ -151,6 +151,37 @@ func resolveEdges(g *Graph, root string, facts []codeintel.FileFacts, nameIndex 
 			}
 		}
 	}
+	r.addInclusionEdges(facts)
+}
+
+// addInclusionEdges adds a file edge from each Bash file to each repository
+// file it sources with a literal path, `source FILE` or `. FILE`
+// (OKF-GRGF6NN9NVWE REQ-1201, design 3.11). File edges otherwise come from
+// symbol references alone, and a script's calls outside a function are not
+// references, so the inclusion is the only link many scripts have. Other
+// languages' file edges are unchanged.
+func (r *resolver) addInclusionEdges(facts []codeintel.FileFacts) {
+	for i := range facts {
+		ff := &facts[i]
+		if ff.Lang != "bash" {
+			continue
+		}
+		set := map[string]bool{}
+		for _, f := range r.g.FileEdges[ff.File] {
+			set[f] = true
+		}
+		n := len(set)
+		for _, b := range r.scope(ff).wildcards {
+			for _, f := range b.target.Files {
+				if f != ff.File {
+					set[f] = true
+				}
+			}
+		}
+		if len(set) > n {
+			r.g.FileEdges[ff.File] = sortedSet(set)
+		}
+	}
 }
 
 // resolveFile resolves one file, recovering any panic into an error.
