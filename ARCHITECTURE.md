@@ -321,7 +321,8 @@ so the gate's default output is unchanged.
 
 - **Git** runs only through `internal/gitexec`. It ignores system and global configuration,
   overrides every filter driver the repository defines, and never fetches. A guard test fails on
-  any other git invocation.
+  any other git invocation. `gitexec.SetProcessContext` binds every later git command to one
+  deadline, which `pyra require --timeout` sets, so no call site needs a context.
 - **Writes** go only through `internal/statepath`. `PYRA_STATE_DIR` moves state out of the
   repository, and `--read-only` refuses every write except named outputs and temporary files.
   Both guards are source scans, like the one for git.

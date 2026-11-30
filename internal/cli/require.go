@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -8,6 +9,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -16,6 +18,7 @@ import (
 	"github.com/chasedputnam/pyra/internal/changegate"
 	"github.com/chasedputnam/pyra/internal/changerisk"
 	"github.com/chasedputnam/pyra/internal/evidence"
+	"github.com/chasedputnam/pyra/internal/gitexec"
 	"github.com/chasedputnam/pyra/internal/statepath"
 	"github.com/chasedputnam/pyra/internal/strictjson"
 	"github.com/chasedputnam/pyra/internal/trusted"
@@ -35,9 +38,16 @@ mode with the configuration, Canon commit, plan, and change risk it names, and
 print one line of JSON: {"blocking": [codes], "pass": bool, "result_sha256": hex}.
 
 Exit status 0 means the change passed and 1 that it is blocked. Status 2 means
-there is no verdict: the payload is invalid, an input could not be read, or the
-gate could not evaluate the change. Nothing is printed on standard output then.`,
-	Args:          cobra.NoArgs,
+there is no verdict: the payload is invalid, an input could not be read, the
+gate could not evaluate the change, or the run took longer than --timeout, in
+which case every git process it started is stopped. Nothing is printed on
+standard output then.`,
+	Args: func(_ *cobra.Command, args []string) error {
+		if len(args) > 0 {
+			return requireUsageError(fmt.Errorf("require takes no arguments, got %q", args))
+		}
+		return nil
+	},
 	SilenceUsage:  true,
 	SilenceErrors: true,
 	RunE: func(cmd *cobra.Command, _ []string) error {
@@ -57,6 +67,15 @@ gate could not evaluate the change. Nothing is printed on standard output then.`
 func init() {
 	rootCmd.AddCommand(requireCmd)
 	requireCmd.Flags().String("payload", "", "The pyra.require/v1 payload file (required)")
+	requireCmd.Flags().Duration("timeout", 120*time.Second, "Stop every git process and exit with status 2 when the run takes longer than this")
+	requireCmd.SetFlagErrorFunc(func(_ *cobra.Command, err error) error { return requireUsageError(err) })
+}
+
+// requireUsageError reports a misused command line, which, like every run
+// without a verdict, exits with status 2 (REQ-1302).
+func requireUsageError(err error) error {
+	fmt.Fprintln(os.Stderr, "Error:", err)
+	return &ExitError{Code: 2, Err: err}
 }
 
 // requirePayload is a pyra.require/v1 document. The pointer fields are
@@ -203,44 +222,23 @@ func runRequire(cmd *cobra.Command) error {
 	if file == "" {
 		return errors.New("--payload is required")
 	}
+	timeout, _ := cmd.Flags().GetDuration("timeout")
+	if timeout <= 0 {
+		return fmt.Errorf("--timeout must be more than zero, not %s", timeout)
+	}
 	p, err := loadRequirePayload(file)
 	if err != nil {
 		return fmt.Errorf("--payload: %w", err)
 	}
-	src := trusted.Source{CanonRef: p.CanonRef}
-	if p.Config != nil {
-		src.ConfigFile = *p.Config
-	}
-	inputs, err := trusted.Resolve(p.Repo, src)
+	res, err := evaluateWithin(timeout, func() (gate.Result, error) { return evaluateRequire(p) })
 	if err != nil {
 		return err
 	}
-	defer func() { _ = inputs.Cleanup() }()
-	var checks gateChecks
-	if p.Plan != nil {
-		checks.Plan.ID = p.Plan.ID
-		if p.Plan.SHA256 != nil {
-			checks.Plan.SHA256 = *p.Plan.SHA256
-		}
-		checks.Grounding = changegate.GroundingPlan // as gate --plan does (REQ-901)
-	}
-	var riskOpts changerisk.Options
-	if p.HistoryRepo != nil {
-		riskOpts.HistoryRepo = *p.HistoryRepo
-	}
-	change := changegate.Source{Kind: changegate.SourceRange, Base: p.Base, Head: p.Head}
-	run, err := computeGateRun(p.Repo, inputs, change, true, p.Risk, riskOpts, checks)
-	if err != nil {
-		return err
-	}
-	v, err := verdictOf(run.Result)
+	v, err := verdictOf(res)
 	if err != nil {
 		return err
 	}
 	// The verdict is printed only once nothing can turn it into an error.
-	if err := inputs.Cleanup(); err != nil {
-		return err
-	}
 	if leftoverCheck(before) {
 		return errRequireLeftovers
 	}
@@ -255,4 +253,76 @@ func runRequire(cmd *cobra.Command) error {
 		return &ExitError{Code: 1, Err: errors.New("the change is blocked")}
 	}
 	return nil
+}
+
+// evaluateRequire runs the gate for p and removes the materialized Canon
+// before it returns.
+func evaluateRequire(p requirePayload) (gate.Result, error) {
+	src := trusted.Source{CanonRef: p.CanonRef}
+	if p.Config != nil {
+		src.ConfigFile = *p.Config
+	}
+	inputs, err := trusted.Resolve(p.Repo, src)
+	if err != nil {
+		return gate.Result{}, err
+	}
+	var checks gateChecks
+	if p.Plan != nil {
+		checks.Plan.ID = p.Plan.ID
+		if p.Plan.SHA256 != nil {
+			checks.Plan.SHA256 = *p.Plan.SHA256
+		}
+		checks.Grounding = changegate.GroundingPlan // as gate --plan does (REQ-901)
+	}
+	var riskOpts changerisk.Options
+	if p.HistoryRepo != nil {
+		riskOpts.HistoryRepo = *p.HistoryRepo
+	}
+	change := changegate.Source{Kind: changegate.SourceRange, Base: p.Base, Head: p.Head}
+	run, err := computeGateRun(p.Repo, inputs, change, true, p.Risk, riskOpts, checks)
+	if cerr := inputs.Cleanup(); err == nil {
+		err = cerr
+	}
+	return run.Result, err
+}
+
+// requireGrace is how long a timed-out run waits for the gate to stop, so
+// that its killed git processes are reaped and its materialized Canon is
+// removed, before it exits anyway.
+const requireGrace = 2 * time.Second
+
+// errRequireTimeout is a run that exceeded --timeout (REQ-1303).
+var errRequireTimeout = errors.New("timed out")
+
+// evaluateWithin runs evaluate with every git process bound to timeout. A run
+// that ends after the deadline is a timeout even if it returned a result,
+// because the gate may have read a killed git command's failure as "no
+// history" rather than as an error.
+func evaluateWithin(timeout time.Duration, evaluate func() (gate.Result, error)) (gate.Result, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	gitexec.SetProcessContext(ctx)
+	defer gitexec.SetProcessContext(nil)
+	type outcome struct {
+		res gate.Result
+		err error
+	}
+	done := make(chan outcome, 1)
+	go func() {
+		res, err := evaluate()
+		done <- outcome{res, err}
+	}()
+	var o outcome
+	select {
+	case o = <-done:
+	case <-ctx.Done():
+		select {
+		case <-done:
+		case <-time.After(requireGrace):
+		}
+	}
+	if ctx.Err() != nil {
+		return gate.Result{}, fmt.Errorf("%w after %s; every git process was stopped", errRequireTimeout, timeout)
+	}
+	return o.res, o.err
 }

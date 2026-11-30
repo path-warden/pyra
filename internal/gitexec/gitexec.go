@@ -169,6 +169,7 @@ type Runner struct {
 // error, and no command, when the repository defines a filter that cannot be
 // overridden (see filters.go).
 func (r Runner) Command(ctx context.Context, args ...string) (*exec.Cmd, error) {
+	ctx, bounded := withProcess(ctx)
 	overrides, err := r.filterOverrides(ctx)
 	if err != nil {
 		return nil, err
@@ -178,6 +179,9 @@ func (r Runner) Command(ctx context.Context, args ...string) (*exec.Cmd, error) 
 	}
 	cmd := exec.CommandContext(ctx, "git", build(r.Dir, overrides, args)...)
 	cmd.Env = Environ(r.Env...)
+	if bounded {
+		cmd.WaitDelay = processWaitDelay
+	}
 	return cmd, nil
 }
 

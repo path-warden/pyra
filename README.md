@@ -796,7 +796,7 @@ In rough order of use. Store-scoped commands default to the current directory (`
 |---|---|
 | `pyra gate [store]` | Run the unified authority gate (validate + relationships + policy). Exits non-zero on any blocking finding. Flags: `--json`, `--sarif`; change-aware: `--diff` (staged), `--since <ref>`, `--range <base>..<head>`, `--changed <a,b>`; change-risk: `--risk`, `--analyzer-facts <file>` (with `--risk` or `--evidence`); trusted inputs: `--config <file>`, `--canon-ref <commit>`; history: `--history-repo <path>`; plan scope: `--plan <id>`, `--plan-sha256 <hex>`, `--grounding plan|all`. `--range` cannot be combined with another change source, and a range that does not name two commits exits with status 2. |
 | `pyra rules` | List every rule code a Pyra command can emit, with its default severity, the release that introduced it, the components that emit it, and whether it is deterministic. The catalog version changes whenever a rule is added, removed, or changes meaning. Flag: `--json`. |
-| `pyra require --payload <file>` | Judge one commit range for a publisher: run the gate read-only on the trusted inputs a `pyra.require/v1` payload names, and print `pass`, the blocking codes, and `result_sha256`. Exits 0 on a pass, 1 on a fail, and 2 with no verdict. See [Publisher check](#publisher-check). |
+| `pyra require --payload <file>` | Judge one commit range for a publisher: run the gate read-only on the trusted inputs a `pyra.require/v1` payload names, and print `pass`, the blocking codes, and `result_sha256`. Exits 0 on a pass, 1 on a fail, and 2 with no verdict. Flag: `--timeout <duration>` (default `2m`). See [Publisher check](#publisher-check). |
 | `pyra risk [commit \| base..head]` | Score a change for defect risk (repo-relative ranking + PR directives). No arg scores the staged diff. Flags: `--store`, `--baseline`, `--ext`, `--json`, `--analyzer-facts <file>` ([analyzer facts](#analyzer-facts)). |
 | `pyra relationships [store]` | Report and validate the typed relationship graph. Flags: `--validate`, `--summary`, `--json`. |
 
@@ -1317,6 +1317,8 @@ It prints one line, `{"blocking":["change-outside-plan"],"pass":false,"result_sh
 - The payload is checked as strictly as an analyzer-facts document: an unknown, repeated, or differently cased key, a missing or mistyped field, an empty optional value, or data after the payload is refused.
 
 Exit status 2 means there is no verdict: an invalid payload, an input that could not be read, a commit the repository does not have, or a gate that could not evaluate the change. Standard output is then empty and the reason is on standard error.
+
+`--timeout` (default `2m`, any Go duration such as `90s`) bounds the whole run. When it runs out, every git process Pyra started is killed, a new one is not started, and the run exits with status 2, even if the gate finished just after the deadline. Pyra waits at most one second for a killed git's output to close, so a process that git itself started cannot hold the run open; such a process is not killed. A run that left a temporary path behind also exits with status 2 and prints no verdict.
 
 ### Verifying a release
 
