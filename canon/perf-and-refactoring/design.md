@@ -8,7 +8,7 @@ type: design
 
 ## Context
 
-This design implements the draft `specs/perf-and-refactoring/requirements.md`, Requirements 1–6. It is slice 5 of the Repowise depth-parity programme.
+This design implements the draft `specs/perf-and-refactoring/requirements.md`, Requirements 1–6. It is slice 5 of the depth-parity programme.
 
 It delivers the performance follow-up deferred by the code-health requirement OKF-9YDTJPJ59W6X and design OKF-B0RBDAA3VGDC. It refines REQ-902 under C1, and realizes OKF-1S8PK4X03JRA REQ-608 and REQ-705. It consumes the confidence-stamped graph from graph-edge-resolution and the opt-in tool mechanism from agent-context-surface.
 
@@ -199,7 +199,7 @@ The documentation updates are:
 - README: the code-health section covering markers, labels, plans, patches, and triage.
 - `pyra health --help`: replace the present-but-empty statement.
 - ARCHITECTURE: the `codehealth` row, new `perf`/`refactor`/`triage` rows, a data-flow subsection, and the testing-strategy section.
-- The ledger and a regenerated `docs/repowise-parity.md`.
+- The ledger and a regenerated `docs/capability-inventory.md`.
 - Release notes.
 - A clean-room entry.
 

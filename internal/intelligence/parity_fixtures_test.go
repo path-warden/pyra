@@ -26,7 +26,7 @@ func TestParityFixtures(t *testing.T) {
 	for _, entry := range append(append([]ParityEntry(nil), manifest.CLI...), manifest.MCP...) {
 		if entry.Status != ParityStatusImplemented {
 			if entry.ContractTest != "" && entry.Status != ParityStatusPartial {
-				t.Errorf("%s %q is %s but claims contract test %q", entry.Kind, entry.RepowiseName, entry.Status, entry.ContractTest)
+				t.Errorf("%s %q is %s but claims contract test %q", entry.Kind, entry.Capability, entry.Status, entry.ContractTest)
 			}
 			continue
 		}
@@ -38,10 +38,10 @@ func TestParityFixtures(t *testing.T) {
 			cache[dir] = tests
 		}
 		if !tests[name] {
-			t.Errorf("%s %q (%s) is implemented, but contract test %s does not exist", entry.Kind, entry.RepowiseName, entry.FixtureID, entry.ContractTest)
+			t.Errorf("%s %q (%s) is implemented, but contract test %s does not exist", entry.Kind, entry.Capability, entry.FixtureID, entry.ContractTest)
 		}
 		if routeSmokeTests[entry.ContractTest] {
-			t.Errorf("%s %q names the route smoke test %s; implemented entries need a behavioral contract test", entry.Kind, entry.RepowiseName, entry.ContractTest)
+			t.Errorf("%s %q names the route smoke test %s; implemented entries need a behavioral contract test", entry.Kind, entry.Capability, entry.ContractTest)
 		}
 	}
 }
@@ -121,7 +121,7 @@ func TestParityLedger_PostV047EntriesAndRewiredTools(t *testing.T) {
 	}
 	status := map[string]string{}
 	for _, e := range append(append([]ParityEntry(nil), m.CLI...), m.MCP...) {
-		status[e.RepowiseName] = e.Status
+		status[e.Capability] = e.Status
 	}
 	for _, name := range []string{"overlap", "doc-drift", "set_finding_status", "workspace scan", "workspace set-default", "workspace diagnostics", "workspace check", "workspace metrics", "hook stats"} {
 		if _, ok := status[name]; !ok {

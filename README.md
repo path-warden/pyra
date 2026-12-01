@@ -426,9 +426,9 @@ mcp:
 
 `pyra serve . --mcp --tools all` overrides the configured profile. `add` and `remove` still apply after it. If a profile or tool name is unknown, the server starts with the plain `default` profile and prints a warning that names the value. Naming an always-registered tool in `add` or `remove` also prints a warning, but that name is then ignored. A tool that writes intelligence state is opt-in: it is registered only when `add` names it, and it is annotated as neither read-only nor destructive. No opt-in tool ships yet. The HTTP `/mcp` face keeps its fixed tool list.
 
-#### How complete is Repowise parity?
+#### How complete is the capability inventory?
 
-The machine-readable parity ledger in `internal/intelligence/parity_manifest.json` records every Repowise CLI and MCP capability with one of four statuses. An entry is `implemented` only when a registered contract test proves its behavior against a fixed fixture. A `partial` entry has a route whose behavior does not yet satisfy its requirement, and its note says what is missing. `pending` entries name planned routes. Run `make parity-docs` to generate a readable inventory from it at `docs/repowise-parity.md`. The file is not committed.
+The machine-readable capability ledger in `internal/intelligence/parity_manifest.json` records every inventoried CLI and MCP capability with one of four statuses. An entry is `implemented` only when a registered contract test proves its behavior against a fixed fixture. A `partial` entry has a route whose behavior does not yet satisfy its requirement, and its note says what is missing. `pending` entries name planned routes. Run `make parity-docs` to generate a readable inventory from it at `docs/capability-inventory.md`. The file is not committed.
 
 ### Multi-repository workspaces
 
@@ -520,7 +520,7 @@ Every item names its `repository`, and a member failure is reported without drop
 - Claude and Codex plugin assets are under `plugins/`.
 - Release/container packaging runs as a non-root user and keeps repository state in the configured volume.
 
-For the capability-by-capability status of Repowise parity, see the ledger in `internal/intelligence/parity_manifest.json`, or run `make parity-docs` to render it as `docs/repowise-parity.md`.
+For the capability-by-capability status, see the ledger in `internal/intelligence/parity_manifest.json`, or run `make parity-docs` to render it as `docs/capability-inventory.md`.
 
 ---
 

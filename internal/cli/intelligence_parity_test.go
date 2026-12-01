@@ -231,8 +231,8 @@ func TestIntelligenceCLIAnnexBBehavioralContracts(t *testing.T) {
 				t.Fatal(manifestErr)
 			}
 			for _, tool := range manifest.MCP {
-				if tool.Routed() && !mcp.IsOptIn(tool.RepowiseName) && !server.HasTool(tool.RepowiseName) {
-					t.Fatalf("stdio server missing %s", tool.RepowiseName)
+				if tool.Routed() && !mcp.IsOptIn(tool.Capability) && !server.HasTool(tool.Capability) {
+					t.Fatalf("stdio server missing %s", tool.Capability)
 				}
 			}
 		})
@@ -256,7 +256,7 @@ func TestIntelligenceCLIAnnexBBehavioralContracts(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, entry := range manifest.CLI {
-		if entry.Routed() && !covered[entry.RepowiseName] {
+		if entry.Routed() && !covered[entry.Capability] {
 			t.Errorf("fixture %s has no behavioral contract", entry.FixtureID)
 		}
 	}

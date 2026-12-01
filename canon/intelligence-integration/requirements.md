@@ -4,11 +4,11 @@ id: OKF-1S8PK4X03JRA
 type: requirement
 ---
 
-# Requirements Document — Repowise feature integration
+# Requirements Document — Repository-intelligence feature integration
 
 ## Problem
 
-Pyra has a deterministic authority/control plane for typed Canon, relationship integrity, policy gates, and Canon-to-code grounding. Repowise has a substantially broader repository-intelligence product surface: persistent source indexing, generated repository knowledge, hybrid retrieval and answers, richer graph/git/health/security/coverage analysis, multi-repository workspaces, service and UI surfaces, agent plugins, and operational tooling. Users should be able to obtain the implemented Repowise feature set through Pyra without weakening, coupling to, or changing Pyra's existing authority/control plane.
+Pyra has a deterministic authority/control plane for typed Canon, relationship integrity, policy gates, and Canon-to-code grounding. The reference implementation has a substantially broader repository-intelligence product surface: persistent source indexing, generated repository knowledge, hybrid retrieval and answers, richer graph/git/health/security/coverage analysis, multi-repository workspaces, service and UI surfaces, agent plugins, and operational tooling. Users should be able to obtain the reference implementation's implemented feature set through Pyra without weakening, coupling to, or changing Pyra's existing authority/control plane.
 
 The integration must therefore add a separate intelligence plane. Generated or inferred material may inform users and agents, but it must never become Canon, alter gate outcomes, or gain authority without the existing explicit approval and projection workflow.
 
@@ -29,10 +29,10 @@ The integration must therefore add a separate intelligence plane. Generated or i
 
 ### Requirement 2 — Clean-room and license-safe parity
 
-- [REQ-201] WHEN Repowise behavior is reimplemented THEN Pyra SHALL derive the implementation from observable behavior and documented contracts rather than copying AGPL-covered source or assets.
-- [REQ-202] WHEN any Repowise dependency, code, query, template, schema, or asset is proposed for reuse THEN its license compatibility SHALL be documented and approved before inclusion.
-- [REQ-203] WHEN parity can be achieved through a stable external adapter THEN Pyra SHALL permit that adapter without making Repowise a dependency of the authority path.
-- [REQ-204] WHEN a Repowise installation is absent THEN Pyra's native authority and existing intelligence features SHALL continue to function.
+- [REQ-201] WHEN reference-implementation behavior is reimplemented THEN Pyra SHALL derive the implementation from observable behavior and documented contracts rather than copying AGPL-covered source or assets.
+- [REQ-202] WHEN any reference-implementation dependency, code, query, template, schema, or asset is proposed for reuse THEN its license compatibility SHALL be documented and approved before inclusion.
+- [REQ-203] WHEN parity can be achieved through a stable external adapter THEN Pyra SHALL permit that adapter without making the reference implementation a dependency of the authority path.
+- [REQ-204] WHEN an installation of the reference implementation is absent THEN Pyra's native authority and existing intelligence features SHALL continue to function.
 
 ### Requirement 3 — Repository ingestion and persistent indexing
 
@@ -131,7 +131,7 @@ The integration must therefore add a separate intelligence plane. Generated or i
 
 ### Requirement 12 — Agent integrations and output distillation
 
-- [REQ-1201] WHEN agent integration is configured THEN Pyra SHALL configure the checked-in Repowise target set—Claude Code, Codex, VS Code, Cursor, OpenCode, and Hermes—while retaining Pyra's existing Pi and Kiro integrations.
+- [REQ-1201] WHEN agent integration is configured THEN Pyra SHALL configure the reference implementation's checked-in target set—Claude Code, Codex, VS Code, Cursor, OpenCode, and Hermes—while retaining Pyra's existing Pi and Kiro integrations.
 - [REQ-1202] WHEN Pyra writes agent configuration THEN it SHALL merge only owned entries and preserve unrelated user content, comments where supported, and line endings.
 - [REQ-1203] WHEN a host configuration cannot be safely parsed or preserved THEN Pyra SHALL decline the write and print a manual configuration.
 - [REQ-1204] WHEN augment hooks run THEN Pyra SHALL inject relevant repository context and freshness notices without modifying authority state.
@@ -175,14 +175,14 @@ The integration must therefore add a separate intelligence plane. Generated or i
 
 - **Scope size.** This is a multi-release product expansion across Go, web, editor, persistence, and service surfaces. Design must define independently shippable slices without treating partial delivery as full parity.
 - **Authority contamination.** Shared storage, types, or orchestration could accidentally let inferred data influence Canon or gate behavior. The dependency direction and failure-isolation tests are release blockers.
-- **License contamination.** Repowise is AGPL-3.0-or-later while Pyra has a different license. Clean-room functional reimplementation and dependency review are mandatory.
+- **License contamination.** The reference implementation is AGPL-3.0-or-later while Pyra has a different license. Clean-room functional reimplementation and dependency review are mandatory.
 - **Single-binary pressure.** Web assets can be embedded, but vector databases, model providers, editor extensions, and server transports may conflict with Pyra's current small offline binary. Design must separate core, optional, and external artifacts without splitting authority behavior.
 - **Security expansion.** HTTP, authentication, credentials, telemetry, generated patches, plugins, and secret scanning materially increase the attack surface.
 - **Semantic false parity.** Similar command names hide different contracts. The parity ledger and fixture-based contract tests must compare behavior, evidence, freshness, and trust labels rather than names.
 
 ## Assumptions
 
-- “All features” means functionality implemented in the pinned Repowise revision, not roadmap promises or hosted systems absent from the checked-in source.
+- “All features” means functionality implemented in the pinned reference-implementation revision, not roadmap promises or hosted systems absent from the checked-in source.
 - Existing Pyra authority/control-plane behavior is the invariant; feature parity must adapt to it rather than change it.
 - Requirements approval authorizes design work only. It does not authorize implementation.
 

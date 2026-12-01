@@ -1,7 +1,7 @@
 ; Definition and reference tags for C++. Authored for Pyra from the
 ; tree-sitter-cpp grammar's node types (function_definition,
 ; function_declarator, qualified_identifier, class_specifier,
-; base_class_clause, new_expression, call_expression); no Repowise or
+; base_class_clause, new_expression, call_expression); no
 ; third-party query file was copied.
 
 ; Methods defined in a class body.

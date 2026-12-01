@@ -68,8 +68,8 @@ This slice adds opt-in context hooks: a session-start briefing and an edit-time 
 - [REQ-604] WHEN this slice is complete THEN ARCHITECTURE.md SHALL describe the hook-context package, the hook data flow, response budgeting, and tool profiles.
 - [REQ-605] WHEN the managed `AGENTS.md` instructions are generated THEN they SHALL describe the context-hook notices and tell agents to retrieve omitted items with the `_meta.omitted` retry arguments.
 - [REQ-606] WHEN this slice ships THEN a release-notes file under `internal/lifecycle/release-notes/` SHALL describe the context hooks, budgeting, and profiles.
-- [REQ-607] WHEN this slice ships THEN `compliance/repowise-clean-room-record.md` SHALL contain a contribution entry listing the public Repowise hook and MCP documents consulted.
-- [REQ-608] WHEN this slice ships THEN the parity ledger entries for `hook`, `augment`, and `mcp` SHALL reflect the delivered behavior in the regenerated `docs/repowise-parity.md`.
+- [REQ-607] WHEN this slice ships THEN `compliance/clean-room-record.md` SHALL contain a contribution entry listing the public reference-implementation hook and MCP documents consulted.
+- [REQ-608] WHEN this slice ships THEN the parity ledger entries for `hook`, `augment`, and `mcp` SHALL reflect the delivered behavior in the regenerated `docs/capability-inventory.md`.
 
 ### Requirement 7 — Authority boundary and determinism
 
@@ -78,7 +78,7 @@ This slice adds opt-in context hooks: a session-start briefing and an edit-time 
 - [REQ-703] WHEN `pyra gate` runs on identical repository state THEN its findings, ordering, severity, exit status, JSON, and SARIF SHALL be byte-identical to the output before this slice.
 - [REQ-704] WHEN a context hook runs twice on identical repository state and session state THEN Pyra SHALL produce byte-identical output.
 - [REQ-705] WHEN a context hook or budgeting runs THEN Pyra SHALL perform no network access and invoke no LLM.
-- [REQ-706] WHEN host payload and output formats are implemented THEN contributors SHALL derive them from each host's public documentation, without including Repowise hook source.
+- [REQ-706] WHEN host payload and output formats are implemented THEN contributors SHALL derive them from each host's public documentation, without including reference-implementation hook source.
 
 ## Success Metrics
 

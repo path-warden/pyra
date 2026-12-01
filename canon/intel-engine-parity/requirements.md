@@ -8,7 +8,7 @@ type: requirement
 
 ## Problem
 
-The approved Repowise integration (OKF-1S8PK4X03JRA, OKF-GFG265NFXCGS) marks every
+The approved repository-intelligence integration (OKF-1S8PK4X03JRA, OKF-GFG265NFXCGS) marks every
 Annex B MCP tool `implemented` in `internal/intelligence/parity_manifest.json`. Several
 of those tools do not run the engines their names imply. At `internal/intelligence/repository.go:353-357`, MCP `get_risk` and
 `get_change_risk` rank files by `bytes + symbols*10`. They never call
@@ -64,19 +64,19 @@ and updates the documentation to match.
 - [REQ-502] WHEN a ledger entry carries the status `partial` THEN the entry SHALL include a note naming the missing behavior.
 - [REQ-503] WHEN the ledger is validated THEN every `implemented` entry SHALL name a fixture ID with a registered contract test.
 - [REQ-504] IF an `implemented` ledger entry names no registered contract test THEN the ledger validation test SHALL fail.
-- [REQ-505] WHEN the ledger is loaded THEN it SHALL contain entries for the capabilities Repowise documented after v0.47: `overlap`, `doc-drift`, `set_finding_status`, `workspace scan`, `workspace set-default`, `workspace diagnostics`, `workspace check`, `workspace metrics`, and `hook stats`.
+- [REQ-505] WHEN the ledger is loaded THEN it SHALL contain entries for the capabilities the reference implementation documented after v0.47: `overlap`, `doc-drift`, `set_finding_status`, `workspace scan`, `workspace set-default`, `workspace diagnostics`, `workspace check`, `workspace metrics`, and `hook stats`.
 - [REQ-506] WHEN this slice is complete THEN `get_risk`, `get_change_risk`, `get_blast_radius`, `get_dependency_path`, and `get_execution_flows` SHALL each carry the status `implemented` backed by a passing contract fixture.
 
 ### Requirement 6 — Documentation
 
-- [REQ-601] WHEN `make parity-docs` runs THEN Pyra SHALL write the ledger's Markdown renderer output to `docs/repowise-parity.md`.
+- [REQ-601] WHEN `make parity-docs` runs THEN Pyra SHALL write the ledger's Markdown renderer output to `docs/capability-inventory.md`.
 - [REQ-603] WHEN this slice is complete THEN README.md SHALL document the parameters and results of the tools in Requirements 1–3, the `_meta` fields, and the meaning of the `partial` ledger status.
 - [REQ-604] WHEN README.md contains a `pyra` command example THEN a repository test SHALL verify that every flag in the example appears in that command's `--help` output.
 - [REQ-605] WHEN this slice is complete THEN ARCHITECTURE.md SHALL describe the analyzer seam between `internal/intelligence` and the analysis engines, and the `_meta` envelope.
 - [REQ-606] WHEN the managed `AGENTS.md` instructions are generated THEN they SHALL tell agents to treat any result whose `_meta.stale` is true as stale evidence.
 - [REQ-607] WHEN the example code-review skill is used THEN it SHALL instruct the reviewer to call `get_change_risk` and `get_blast_radius` in addition to the gate and relationship checks.
 - [REQ-608] WHEN this slice ships THEN a release-notes file under `internal/lifecycle/release-notes/` SHALL describe the rewired tools and the ledger corrections.
-- [REQ-609] WHEN this slice ships THEN `compliance/repowise-clean-room-record.md` SHALL contain a contribution entry listing the public Repowise documents consulted and the capabilities reimplemented.
+- [REQ-609] WHEN this slice ships THEN `compliance/clean-room-record.md` SHALL contain a contribution entry listing the public reference-implementation documents consulted and the capabilities reimplemented.
 
 ### Requirement 7 — Authority boundary and determinism
 
@@ -85,7 +85,7 @@ and updates the documentation to match.
 - [REQ-703] WHEN `pyra gate` runs with or without `--risk` on identical repository state THEN its findings, ordering, severity, exit status, JSON, and SARIF SHALL be byte-identical to the output before this slice.
 - [REQ-704] WHEN any operation in Requirements 1–3 runs twice on identical repository state and arguments THEN Pyra SHALL produce byte-identical results apart from `_meta.timing_ms` and `_meta.index_age_seconds`.
 - [REQ-705] WHEN any operation in Requirements 1–3 runs THEN Pyra SHALL perform no network access and invoke no LLM.
-- [REQ-706] WHEN Repowise behavior is reimplemented THEN contributors SHALL derive it only from Repowise's public documentation and observable behavior, without including Repowise source, schemas, templates, or assets.
+- [REQ-706] WHEN reference-implementation behavior is reimplemented THEN contributors SHALL derive it only from the reference implementation's public documentation and observable behavior, without including reference-implementation source, schemas, templates, or assets.
 
 ## Success Metrics
 
