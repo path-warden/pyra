@@ -70,8 +70,7 @@ func components(methods []codeintel.FuncMetrics) [][]codeintel.FuncMetrics {
 	for i := range parent {
 		parent[i] = i
 	}
-	var find func(int) int
-	find = func(i int) int {
+	find := func(i int) int {
 		for parent[i] != i {
 			parent[i] = parent[parent[i]]
 			i = parent[i]
@@ -539,7 +538,7 @@ func moveMethodPlans(in Inputs) []Plan {
 	var plans []Plan
 	for _, id := range g.Order {
 		m := g.Symbols[id]
-		if m == nil || m.Parent == "" || !(strings.Contains(m.Kind, "method") || strings.Contains(m.Kind, "function")) {
+		if m == nil || m.Parent == "" || !strings.Contains(m.Kind, "method") && !strings.Contains(m.Kind, "function") {
 			continue
 		}
 		counts := map[string]int{}

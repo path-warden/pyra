@@ -83,7 +83,7 @@ func runRiskSelftest(cmd *cobra.Command) error {
 		if err != nil {
 			return err
 		}
-		fmt.Fprintln(cmd.OutOrStdout(), string(data))
+		_, _ = fmt.Fprintln(cmd.OutOrStdout(), string(data))
 	} else {
 		writeSelftestText(cmd.OutOrStdout(), rep)
 	}
@@ -219,7 +219,7 @@ func assessFixture(root string) (changerisk.Report, error) {
 }
 
 func writeSelftestText(w io.Writer, rep changerisk.SelftestReport) {
-	fmt.Fprintln(w, "pyra risk selftest")
+	_, _ = fmt.Fprintln(w, "pyra risk selftest")
 	failed := 0
 	for _, f := range rep.Fixtures {
 		status := "ok  "
@@ -231,13 +231,13 @@ func writeSelftestText(w io.Writer, rep changerisk.SelftestReport) {
 		if len(f.Fired) > 0 {
 			fired = strings.Join(f.Fired, ", ")
 		}
-		fmt.Fprintf(w, "%s %s: fired %s\n", status, f.Name, fired)
+		_, _ = fmt.Fprintf(w, "%s %s: fired %s\n", status, f.Name, fired)
 		if len(f.Missing) > 0 {
-			fmt.Fprintf(w, "     expected but did not fire: %s\n", strings.Join(f.Missing, ", "))
+			_, _ = fmt.Fprintf(w, "     expected but did not fire: %s\n", strings.Join(f.Missing, ", "))
 		}
 		if len(f.Unexpected) > 0 {
-			fmt.Fprintf(w, "     fired but listed absent: %s\n", strings.Join(f.Unexpected, ", "))
+			_, _ = fmt.Fprintf(w, "     fired but listed absent: %s\n", strings.Join(f.Unexpected, ", "))
 		}
 	}
-	fmt.Fprintf(w, "Fixtures: %d, failed: %d\n", len(rep.Fixtures), failed)
+	_, _ = fmt.Fprintf(w, "Fixtures: %d, failed: %d\n", len(rep.Fixtures), failed)
 }

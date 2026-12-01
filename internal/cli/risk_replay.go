@@ -105,15 +105,15 @@ func writeReplayText(w io.Writer, rep changerisk.ReplayReport) {
 	for i, o := range rep.Outcomes {
 		totals[i] = fmt.Sprintf("%s %d", o.Outcome, o.Commits)
 	}
-	fmt.Fprintln(w, "pyra risk replay")
-	fmt.Fprintf(w, "Commits: %d (%s)\n", rep.Commits, strings.Join(totals, ", "))
+	_, _ = fmt.Fprintln(w, "pyra risk replay")
+	_, _ = fmt.Fprintf(w, "Commits: %d (%s)\n", rep.Commits, strings.Join(totals, ", "))
 	for _, c := range rep.Codes {
-		fmt.Fprintf(w, "\n%s\n", c.Code)
-		fmt.Fprintf(w, "  %-12s %6s %10s\n", "outcome", "fired", "not fired")
+		_, _ = fmt.Fprintf(w, "\n%s\n", c.Code)
+		_, _ = fmt.Fprintf(w, "  %-12s %6s %10s\n", "outcome", "fired", "not fired")
 		for _, o := range c.Outcomes {
-			fmt.Fprintf(w, "  %-12s %6d %10d\n", o.Outcome, o.Fired, o.NotFired)
+			_, _ = fmt.Fprintf(w, "  %-12s %6d %10d\n", o.Outcome, o.Fired, o.NotFired)
 		}
-		fmt.Fprintf(w, "  precision %s, recall %s\n", ratioText(c.Precision), ratioText(c.Recall))
+		_, _ = fmt.Fprintf(w, "  precision %s, recall %s\n", ratioText(c.Precision), ratioText(c.Recall))
 	}
 }
 

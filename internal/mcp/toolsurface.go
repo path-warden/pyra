@@ -168,7 +168,7 @@ func (s *Server) applyToolSurface(opts ServerOptions) {
 		warn = os.Stderr
 	}
 	for _, w := range warnings {
-		fmt.Fprintf(warn, "pyra serve: %s\n", w)
+		_, _ = fmt.Fprintf(warn, "pyra serve: %s\n", w)
 	}
 	var drop []string
 	for _, t := range catalog {

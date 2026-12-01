@@ -38,7 +38,6 @@ var (
 	langsGo     = []string{"go"}
 	langsPy     = []string{"python"}
 	langsJS     = []string{"javascript", "typescript", "tsx"}
-	langsJava   = []string{"java"}
 	langsKotlin = []string{"kotlin"}
 	langsJVM    = []string{"java", "kotlin"}
 	langsRust   = []string{"rust"}

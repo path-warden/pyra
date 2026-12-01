@@ -306,7 +306,7 @@ func evaluateWithin(timeout time.Duration, evaluate func() (gate.Result, error))
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	gitexec.SetProcessContext(ctx)
-	defer gitexec.SetProcessContext(nil)
+	defer gitexec.ClearProcessContext()
 	type outcome struct {
 		res gate.Result
 		err error

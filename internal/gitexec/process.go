@@ -20,11 +20,19 @@ var (
 // ctx is done: a running command is killed, and a new one fails without
 // starting. A command such as `pyra require --timeout` sets it once, so that
 // the deadline reaches every git process without a context in every call
-// (OKF-GRGF6NN9NVWE REQ-1303). A nil ctx removes it.
+// (OKF-GRGF6NN9NVWE REQ-1303). ClearProcessContext removes it.
 func SetProcessContext(ctx context.Context) {
 	processMu.Lock()
 	defer processMu.Unlock()
 	processCtx = ctx
+}
+
+// ClearProcessContext removes the process context, so later git commands
+// stop only with their caller's context.
+func ClearProcessContext() {
+	processMu.Lock()
+	defer processMu.Unlock()
+	processCtx = nil
 }
 
 // withProcess returns ctx, also done when the process context is. It reports

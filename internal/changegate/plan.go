@@ -88,10 +88,7 @@ func planDirs(body string) []string {
 	seen := map[string]bool{}
 	var out []string
 	for _, m := range dirMention.FindAllStringSubmatch(body, -1) {
-		d := m[1]
-		if strings.HasPrefix(d, "./") {
-			d = strings.TrimPrefix(d, "./")
-		}
+		d := strings.TrimPrefix(m[1], "./")
 		if d == "" || strings.HasPrefix(d, "../") || seen[d] {
 			continue
 		}
