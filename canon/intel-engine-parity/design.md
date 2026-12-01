@@ -8,7 +8,7 @@ type: design
 
 ## Context
 
-This design implements the draft `specs/intel-engine-parity/requirements.md`, Requirements 1–7. It is slice 1 of the Repowise depth-parity programme and builds on the approved Repowise integration requirement OKF-1S8PK4X03JRA and design OKF-GFG265NFXCGS.
+This design implements the draft `specs/intel-engine-parity/requirements.md`, Requirements 1–7. It is slice 1 of the depth-parity programme and builds on the approved repository-intelligence integration requirement OKF-1S8PK4X03JRA and design OKF-GFG265NFXCGS.
 
 Governing Canon:
 
@@ -147,7 +147,7 @@ The tool specs and the `_meta` envelope live in `internal/intelligence` rather t
 
 **Documentation (REQ-601–REQ-609)**
 
-- A `Makefile` target, `parity-docs`, runs `go run ./cmd/paritydocs > docs/repowise-parity.md`, generating the inventory from `RenderParityMarkdown()` on demand (REQ-601). The file is not committed (`docs/` is ignored), so no test compares a committed copy; REQ-602 was withdrawn.
+- A `Makefile` target, `parity-docs`, runs `go run ./cmd/paritydocs > docs/capability-inventory.md`, generating the inventory from `RenderParityMarkdown()` on demand (REQ-601). The file is not committed (`docs/` is ignored), so no test compares a committed copy; REQ-602 was withdrawn.
 - `internal/cli/docs_flags_test.go` parses fenced `bash` blocks in README.md. For each `pyra <cmd...> --flag`, it resolves the Cobra command from the root command and asserts the flag exists (REQ-604).
 - `managedInstructions` in `internal/agents/agents.go` gains one sentence on `_meta.stale`, and its golden tests are updated (REQ-606).
 - Release notes: `internal/lifecycle/release-notes/<version>.txt` (REQ-608).
@@ -160,7 +160,7 @@ The tool specs and the `_meta` envelope live in `internal/intelligence` rather t
 | `parity_manifest.json` | `schema_version` 2; `status` ∈ {pending, partial, implemented, blocked}; `notes` required for `partial`; `contract_test` required for `implemented`; new post-v0.47 entries |
 | MCP intelligence result | `{result, _meta}` envelope (MCP only; see Rationale) |
 | HTTP `/v1/query` result | unchanged `QueryResult`, plus an optional `data` field for analyzer-backed modes |
-| `docs/repowise-parity.md` | new committed, generated file |
+| `docs/capability-inventory.md` | new committed, generated file |
 
 ### Error Handling
 

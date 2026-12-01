@@ -71,9 +71,9 @@ This slice adds a contract layer. It extracts HTTP providers from OpenAPI docume
 - [REQ-701] WHEN this slice is complete THEN README.md SHALL document the extraction matrix by framework and language, the `exact`, `candidate`, and unmatched semantics, `pyra workspace check`, and `pyra workspace breaking`.
 - [REQ-702] WHEN this slice is complete THEN README.md SHALL include an example CI step that runs `pyra workspace check`.
 - [REQ-703] WHEN this slice is complete THEN ARCHITECTURE.md SHALL describe the contracts package, workspace edge building, and the contract-linking data flow.
-- [REQ-704] WHEN this slice ships THEN the parity ledger entries for `workspace`, `get_blast_radius`, `get_conformance`, `get_architecture`, `list_repos`, and `workspace check` SHALL reflect the delivered behavior in the regenerated `docs/repowise-parity.md`.
+- [REQ-704] WHEN this slice ships THEN the parity ledger entries for `workspace`, `get_blast_radius`, `get_conformance`, `get_architecture`, `list_repos`, and `workspace check` SHALL reflect the delivered behavior in the regenerated `docs/capability-inventory.md`.
 - [REQ-705] WHEN this slice ships THEN a release-notes file under `internal/lifecycle/release-notes/` SHALL describe the contract layer and new commands.
-- [REQ-706] WHEN this slice ships THEN `compliance/repowise-clean-room-record.md` SHALL contain a contribution entry listing the public Repowise workspace documents consulted.
+- [REQ-706] WHEN this slice ships THEN `compliance/clean-room-record.md` SHALL contain a contribution entry listing the public reference-implementation workspace documents consulted.
 
 ### Requirement 8 — Authority boundary and determinism
 
@@ -82,7 +82,7 @@ This slice adds a contract layer. It extracts HTTP providers from OpenAPI docume
 - [REQ-803] WHEN `pyra gate` runs on identical repository state THEN its findings, ordering, severity, exit status, JSON, and SARIF SHALL be byte-identical to the output before this slice.
 - [REQ-804] WHEN extraction and linking run twice on identical workspace state THEN Pyra SHALL produce byte-identical contracts, links, and edges.
 - [REQ-805] WHEN extraction, linking, check, or breaking comparison runs THEN Pyra SHALL perform no network access and invoke no LLM.
-- [REQ-806] WHEN extractors are written THEN contributors SHALL derive them from framework documentation and Repowise's public documentation, without including Repowise source or queries.
+- [REQ-806] WHEN extractors are written THEN contributors SHALL derive them from framework documentation and the reference implementation's public documentation, without including reference-implementation source or queries.
 
 ## Success Metrics
 

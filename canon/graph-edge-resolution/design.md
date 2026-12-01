@@ -8,7 +8,7 @@ type: design
 
 ## Context
 
-This design implements the draft `specs/graph-edge-resolution/requirements.md`, Requirements 1–7. It is slice 2 of the Repowise depth-parity programme.
+This design implements the draft `specs/graph-edge-resolution/requirements.md`, Requirements 1–7. It is slice 2 of the depth-parity programme.
 
 It refines the code-graph requirement OKF-SGZ2E6T4HZZM and design OKF-54A5Q9FR55GN under conflict resolution C2. The refinement is additive: REQ-103 edges are retained. It extends code intelligence (OKF-A9A05Q5BP012, OKF-1C77D0ZA6CYR) within its pure-Go, embedded-grammar constraints (REQ-301–REQ-305, REQ-501–REQ-506). Dead code (OKF-G7NDSBZ4W37H) must not gain candidates.
 
@@ -175,7 +175,7 @@ The documentation updates are:
 - README: the Code intelligence section and the "Additional Language Grammar Inclusions" section.
 - ARCHITECTURE: the `codeintel` and `codegraph` package-map rows, plus a new "Edge resolution" data-flow subsection.
 - `pyra graph --help`.
-- The ledger notes for `get_architecture`, `get_dependency_path`, and `get_execution_flows`, and the regenerated `docs/repowise-parity.md`.
+- The ledger notes for `get_architecture`, `get_dependency_path`, and `get_execution_flows`, and the regenerated `docs/capability-inventory.md`.
 - Release notes.
 - A clean-room entry.
 

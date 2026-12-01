@@ -1,6 +1,6 @@
 ; HTTP client calls for fetch and axios (axios.get, axios(config), instances
 ; from axios.create). Authored for Pyra from the tree-sitter-javascript
-; grammar's node types and the libraries' documentation; no Repowise or
+; grammar's node types and the libraries' documentation; no
 ; third-party query file was copied.
 (call_expression
   function: (_) @function

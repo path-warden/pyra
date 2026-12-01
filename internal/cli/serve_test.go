@@ -26,8 +26,8 @@ func TestStdioServeCompositionRegistersAnnexBTools(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, entry := range manifest.MCP {
-		if entry.Routed() && !mcp.IsOptIn(entry.RepowiseName) && !server.HasTool(entry.RepowiseName) {
-			t.Errorf("stdio server missing %s", entry.RepowiseName)
+		if entry.Routed() && !mcp.IsOptIn(entry.Capability) && !server.HasTool(entry.Capability) {
+			t.Errorf("stdio server missing %s", entry.Capability)
 		}
 	}
 }

@@ -56,8 +56,8 @@ clean:
 demo: build
 	./$(BINARY) demo
 
-# Generate the Repowise compatibility inventory from the parity ledger
+# Generate the capability inventory from the capability ledger
 # (internal/intelligence/parity_manifest.json). docs/ is not committed, so run
 # this whenever you need a current copy.
 parity-docs:
-	go run ./cmd/paritydocs > docs/repowise-parity.md
+	go run ./cmd/paritydocs > docs/capability-inventory.md

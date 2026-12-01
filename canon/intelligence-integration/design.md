@@ -4,7 +4,7 @@ id: OKF-GFG265NFXCGS
 type: design
 ---
 
-# Design Document — Repowise feature integration
+# Design Document — Repository-intelligence feature integration
 
 ## Context
 
@@ -12,11 +12,11 @@ The integration expands Pyra's repository-intelligence product surface while ret
 
 ## User Need
 
-Pyra already has the hard part Repowise lacks: an explicit authority lifecycle for accepted Canon, deterministic relationship integrity, and a blocking gate. It also has native code intelligence, code graph, git intelligence, health, dead-code, grounding, Reference search, MCP, and agent setup. Repowise adds a broader product surface around persistent indexing, generated repository knowledge, hybrid retrieval and answers, coverage, impacted tests, security scanning, multi-repository workspaces, HTTP and UI clients, more agent targets, and operational lifecycle commands.
+Pyra already has the hard part the reference implementation lacks: an explicit authority lifecycle for accepted Canon, deterministic relationship integrity, and a blocking gate. It also has native code intelligence, code graph, git intelligence, health, dead-code, grounding, Reference search, MCP, and agent setup. The reference implementation adds a broader product surface around persistent indexing, generated repository knowledge, hybrid retrieval and answers, coverage, impacted tests, security scanning, multi-repository workspaces, HTTP and UI clients, more agent targets, and operational lifecycle commands.
 
 The unsafe design would merge these concerns into `internal/canon`, share a mutable database between inferred facts and accepted artifacts, or let new risk/health findings alter `pyra gate`. This design does none of those things. It adds an intelligence plane whose only authority-facing capability is read-only retrieval of public Canon/Reference data through existing store interfaces. No intelligence result can write Canon or participate in gate evaluation.
 
-The target is functional parity with the implemented features in the pinned Repowise revision documented by OKF-1S8PK4X03JRA, not source compatibility and not unimplemented Repowise roadmap or hosted products.
+The target is functional parity with the implemented features in the pinned reference-implementation revision documented by OKF-1S8PK4X03JRA, not source compatibility and not unimplemented reference-implementation roadmap or hosted products.
 
 ## Design
 

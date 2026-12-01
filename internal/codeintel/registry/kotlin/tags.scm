@@ -1,7 +1,7 @@
 ; Definition and reference tags for Kotlin. Authored for Pyra from the
 ; tree-sitter-kotlin grammar's node types (class_declaration,
 ; object_declaration, function_declaration, call_expression,
-; navigation_expression, delegation_specifier, user_type); no Repowise or
+; navigation_expression, delegation_specifier, user_type); no
 ; third-party query file was copied. The grammar declares no field names, so
 ; patterns match child node kinds.
 

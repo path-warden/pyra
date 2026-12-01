@@ -8,7 +8,7 @@ type: design
 
 ## Context
 
-This design implements the draft `specs/workspace-contracts/requirements.md`, Requirements 1–8. It is slice 3 of the Repowise depth-parity programme.
+This design implements the draft `specs/workspace-contracts/requirements.md`, Requirements 1–8. It is slice 3 of the depth-parity programme.
 
 It fulfils OKF-1S8PK4X03JRA REQ-1002–REQ-1004 and REQ-607. It builds on the workspace federation in OKF-GFG265NFXCGS and on the parsed languages and import strategies from graph-edge-resolution.
 
@@ -145,7 +145,7 @@ The documentation updates are:
 
 - README: rewrite the Multi-repository workspaces section with the extraction matrix, link semantics, `check` with a GitHub Actions step, and `breaking`.
 - ARCHITECTURE: an `internal/contracts` row, the updated `internal/workspace` row, and a "Contract linking" data-flow subsection.
-- The ledger updates and a regenerated `docs/repowise-parity.md`.
+- The ledger updates and a regenerated `docs/capability-inventory.md`.
 - Release notes.
 - A clean-room entry.
 

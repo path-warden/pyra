@@ -75,9 +75,9 @@ This slice records a resolution origin and confidence on every edge, adds receiv
 - [REQ-601] WHEN this slice is complete THEN README.md SHALL list every parsed language, define the coverage tiers, and name the Makefile grammar tags.
 - [REQ-602] WHEN this slice is complete THEN ARCHITECTURE.md SHALL describe edge kinds, resolution origins, confidence values, external nodes, and the default confidence floor.
 - [REQ-603] WHEN a user runs `pyra graph --help` THEN the help text SHALL describe the edge origins, the confidence floor, and the JSON `edges` field.
-- [REQ-604] WHEN this slice ships THEN the parity ledger and `docs/repowise-parity.md` SHALL reflect the changed graph capabilities.
+- [REQ-604] WHEN this slice ships THEN the parity ledger and `docs/capability-inventory.md` SHALL reflect the changed graph capabilities.
 - [REQ-605] WHEN this slice ships THEN a release-notes file under `internal/lifecycle/release-notes/` SHALL describe the default language set and edge metadata.
-- [REQ-606] WHEN this slice ships THEN `compliance/repowise-clean-room-record.md` SHALL contain a contribution entry stating that every query file was authored from grammar node types, with no copied query files.
+- [REQ-606] WHEN this slice ships THEN `compliance/clean-room-record.md` SHALL contain a contribution entry stating that every query file was authored from grammar node types, with no copied query files.
 
 ### Requirement 7 — Authority boundary and determinism
 
@@ -85,7 +85,7 @@ This slice records a resolution origin and confidence on every edge, adds receiv
 - [REQ-702] WHEN `pyra gate` runs with or without `--risk` on identical repository state THEN its findings, ordering, severity, exit status, JSON, and SARIF SHALL be byte-identical to the output before this slice.
 - [REQ-703] WHEN the graph is built twice on identical repository state THEN Pyra SHALL produce byte-identical edges, origins, and confidence values.
 - [REQ-704] WHEN graph building or resolution runs THEN Pyra SHALL perform no network access and invoke no LLM.
-- [REQ-705] WHEN query files or heuristics are written THEN contributors SHALL author them from grammar node types and public documentation, without including Repowise or third-party query files.
+- [REQ-705] WHEN query files or heuristics are written THEN contributors SHALL author them from grammar node types and public documentation, without including third-party query files.
 
 ## Success Metrics
 

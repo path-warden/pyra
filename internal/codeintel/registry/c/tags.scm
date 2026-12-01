@@ -1,7 +1,7 @@
 ; Definition and reference tags for C. Authored for Pyra from the tree-sitter-c
 ; grammar's node types (function_definition, function_declarator,
 ; struct_specifier, type_definition, preproc_function_def, call_expression);
-; no Repowise or third-party query file was copied.
+; no third-party query file was copied.
 
 (function_definition
   declarator: (function_declarator declarator: (identifier) @name)) @definition.function

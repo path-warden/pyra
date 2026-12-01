@@ -44,8 +44,8 @@ func TestIntelligenceTools_AnnexBRoster(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, entry := range manifest.MCP {
-		if got := s.mcpServer.GetTool(entry.RepowiseName); entry.Routed() && got == nil {
-			t.Errorf("Annex B tool %q is not registered", entry.RepowiseName)
+		if got := s.mcpServer.GetTool(entry.Capability); entry.Routed() && got == nil {
+			t.Errorf("Annex B tool %q is not registered", entry.Capability)
 		}
 	}
 }
@@ -118,8 +118,8 @@ func TestIntelligenceToolsExecuteAllAnnexBAdapters(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, entry := range manifest.MCP {
-		if entry.Routed() && !IsOptIn(entry.RepowiseName) && !s.HasTool(entry.RepowiseName) {
-			t.Errorf("fixture %s did not register adapter %s", entry.FixtureID, entry.RepowiseName)
+		if entry.Routed() && !IsOptIn(entry.Capability) && !s.HasTool(entry.Capability) {
+			t.Errorf("fixture %s did not register adapter %s", entry.FixtureID, entry.Capability)
 		}
 	}
 }

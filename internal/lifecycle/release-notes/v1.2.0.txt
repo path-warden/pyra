@@ -1,6 +1,6 @@
-Pyra repository intelligence: Repowise depth parity
+Pyra repository intelligence: depth parity
 
-This release replaces name-level Repowise parity with behavior backed by Pyra's own engines, and makes the parity ledger say which capabilities are complete. Canon authority and `pyra gate` output are unchanged.
+This release replaces name-level parity with behavior backed by Pyra's own engines, and makes the parity ledger say which capabilities are complete. Canon authority and `pyra gate` output are unchanged.
 
 Intelligence engine parity (OKF-27TJ9XVBF6DY):
 - `get_change_risk` now runs the change-risk engine and returns exactly what `pyra risk --json` returns for the same staged, commit, or range selector. It previously ranked files by size and symbol count.
@@ -12,9 +12,9 @@ Intelligence engine parity (OKF-27TJ9XVBF6DY):
 
 Parity ledger:
 - The ledger (schema 2) adds a `partial` status. An `implemented` entry must register a contract test, and ledger validation fails when one is missing. A `partial` entry must say what is missing.
-- Re-audit result: CLI 18 implemented, 23 partial, 8 pending; MCP 6 implemented, 11 partial, 1 pending. Nine capabilities Repowise documented after v0.47 are listed as pending.
+- Re-audit result: CLI 18 implemented, 23 partial, 8 pending; MCP 6 implemented, 11 partial, 1 pending. Nine capabilities added to the inventory later are listed as pending.
 - Each implemented entry names its own behavioral contract test. Route smoke tests are rejected as contracts.
-- `make parity-docs` generates `docs/repowise-parity.md` from the ledger on demand.
+- `make parity-docs` generates `docs/capability-inventory.md` from the ledger on demand.
 
 Fixes:
 - MCP and HTTP change-risk selectors are validated before they reach `git`. A ref that starts with `-`, contains whitespace or control characters, or packs a range into a single field is rejected, so values such as `--output=<file>` can no longer inject git options.

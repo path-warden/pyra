@@ -10,10 +10,11 @@ CLEAN-ROOM REPOSITORY-INTELLIGENCE IMPLEMENTATION
 
 Repository-intelligence compatibility features are independently implemented
 from approved requirements, documented contracts, and observable behavior.
-Repowise source code, model parameters, queries, templates, schemas, and web
-assets are not included and Repowise is not a runtime dependency. The previous
-AGPL-derived change-risk constants and their foreign-output golden fixture were
-removed; `internal/changerisk` now uses an auditable Pyra-owned heuristic.
+No third-party source code, model parameters, queries, templates, schemas, or
+web assets from the reference implementation are included, and it is not a
+runtime dependency. The previous AGPL-derived change-risk constants and their
+foreign-output golden fixture were removed; `internal/changerisk` now uses an
+auditable Pyra-owned heuristic.
 
 PROVISIONAL LICENSE PARAMETERS
 ================================================================================

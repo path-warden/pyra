@@ -64,9 +64,9 @@ This slice adds loop-scoped performance detectors, including chains through help
 - [REQ-501] WHEN this slice is complete THEN README.md SHALL document the performance markers, actionability and magnitude labels, `--refactoring-targets`, the plan types, the limits of `generate_refactoring_code`, and the triage commands.
 - [REQ-502] WHEN a user runs `pyra health --help` THEN the help text SHALL describe the performance detectors in place of the statement that the performance dimension is empty.
 - [REQ-503] WHEN this slice is complete THEN ARCHITECTURE.md SHALL describe the performance, refactoring, and triage packages and their data flow into code health.
-- [REQ-504] WHEN this slice ships THEN the parity ledger entries for `health`, `get_health`, `generate_refactoring_code`, and `set_finding_status` SHALL reflect the delivered behavior in the regenerated `docs/repowise-parity.md`.
+- [REQ-504] WHEN this slice ships THEN the parity ledger entries for `health`, `get_health`, `generate_refactoring_code`, and `set_finding_status` SHALL reflect the delivered behavior in the regenerated `docs/capability-inventory.md`.
 - [REQ-505] WHEN this slice ships THEN a release-notes file under `internal/lifecycle/release-notes/` SHALL describe the performance detectors, plans, patches, and triage.
-- [REQ-506] WHEN this slice ships THEN `compliance/repowise-clean-room-record.md` SHALL contain a contribution entry listing the public Repowise code-health and refactoring documents consulted.
+- [REQ-506] WHEN this slice ships THEN `compliance/clean-room-record.md` SHALL contain a contribution entry listing the public reference-implementation code-health and refactoring documents consulted.
 
 ### Requirement 6 — Authority boundary and determinism
 
@@ -75,7 +75,7 @@ This slice adds loop-scoped performance detectors, including chains through help
 - [REQ-603] WHEN `pyra gate` runs with or without `--risk` on identical repository state THEN its findings, ordering, severity, exit status, JSON, and SARIF SHALL be byte-identical to the output before this slice.
 - [REQ-604] WHEN performance detection, planning, or patch generation runs twice on identical repository state THEN Pyra SHALL produce byte-identical output.
 - [REQ-605] WHEN performance detection, planning, patch generation, or triage runs THEN Pyra SHALL perform no network access and invoke no LLM.
-- [REQ-606] WHEN sink tables, detectors, and plan generators are written THEN contributors SHALL derive them from language and library documentation and Repowise's public documentation, without including Repowise source.
+- [REQ-606] WHEN sink tables, detectors, and plan generators are written THEN contributors SHALL derive them from language and library documentation and the reference implementation's public documentation, without including reference-implementation source.
 
 ## Success Metrics
 

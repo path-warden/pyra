@@ -8,7 +8,7 @@ type: design
 
 ## Context
 
-This design implements the draft `specs/agent-context-surface/requirements.md`, Requirements 1–7. It is slice 4 of the Repowise depth-parity programme.
+This design implements the draft `specs/agent-context-surface/requirements.md`, Requirements 1–7. It is slice 4 of the depth-parity programme.
 
 It fulfils OKF-1S8PK4X03JRA REQ-1104 (curated surface) and REQ-1204 (augment hooks). It extends the hook installers governed by OKF-0YN6M5Y66N4R and OKF-DEBA7FA1Z6A5, and reuses the change-aware gate's governance resolution from OKF-E6BA6PHEFK4Q and OKF-Y0J3D76SMBHP.
 
@@ -161,7 +161,7 @@ The documentation updates are:
 - `managedInstructions` and the Kiro appendix: notices and retry guidance.
 - Release notes.
 - A clean-room entry.
-- The ledger and a regenerated `docs/repowise-parity.md`.
+- The ledger and a regenerated `docs/capability-inventory.md`.
 
 ### Data Models
 
@@ -197,7 +197,7 @@ The documentation updates are:
 - Context hooks are opt-in.
 - Gate hook entries remain byte-identical.
 - No change to `internal/canon/`.
-- Host formats are taken from host documentation, never from Repowise source.
+- Host formats are taken from host documentation, never from reference-implementation source.
 
 ## Rationale
 
