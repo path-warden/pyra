@@ -27,7 +27,7 @@ func treeSum(t *testing.T, root string) string {
 		if err == nil && !info.IsDir() {
 			data, _ := os.ReadFile(p)
 			rel, _ := filepath.Rel(root, p)
-			fmt.Fprintf(h, "%s\x00%x\x00", rel, sha256.Sum256(data))
+			_, _ = fmt.Fprintf(h, "%s\x00%x\x00", rel, sha256.Sum256(data))
 		}
 		return nil
 	})

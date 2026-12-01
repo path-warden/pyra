@@ -184,10 +184,10 @@ func kotlinAnnotations(f *fileCtx, mods codeintel.Node) []springAnnotation {
 				}
 				val = c
 			}
-			switch {
-			case key == "method":
+			switch key {
+			case "method":
 				sa.methods = append(sa.methods, kotlinMethods(val)...)
-			case key == "" || key == "value" || key == "path":
+			case "", "value", "path":
 				ps, ok := kotlinStrings(f, val)
 				sa.paths, sa.ok = append(sa.paths, ps...), sa.ok && ok
 			}

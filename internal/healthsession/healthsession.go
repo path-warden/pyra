@@ -171,14 +171,14 @@ func StateKey(root string) string {
 			continue
 		}
 		if fi, err := os.Stat(filepath.Join(top, f[3:])); err == nil {
-			fmt.Fprintf(h, "%s:%d:%d\x00", f[3:], fi.Size(), fi.ModTime().UnixNano())
+			_, _ = fmt.Fprintf(h, "%s:%d:%d\x00", f[3:], fi.Size(), fi.ModTime().UnixNano())
 		}
 		if f[0] == 'R' || f[0] == 'C' || f[1] == 'R' || f[1] == 'C' {
 			i++
 		}
 	}
 	if fi, err := os.Stat(statepath.Intelligence(root, "triage.json")); err == nil {
-		fmt.Fprintf(h, "%d:%d", fi.Size(), fi.ModTime().UnixNano())
+		_, _ = fmt.Fprintf(h, "%d:%d", fi.Size(), fi.ModTime().UnixNano())
 	}
 	return hex.EncodeToString(h.Sum(nil))
 }

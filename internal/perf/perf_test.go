@@ -265,10 +265,7 @@ func TestChainsThroughHelpers(t *testing.T) {
 	}
 	a := New(ops, g)
 	a.Prepare([]string{"c.go"})
-	var loopFindings []string
-	for _, s := range summarize(a.File("c.go")) {
-		loopFindings = append(loopFindings, s)
-	}
+	loopFindings := append([]string(nil), summarize(a.File("c.go"))...)
 	want := []string{
 		"query_in_loop@19 sink1 actionable/grows_with_data via sink1",
 		"query_in_loop@20 hop2a actionable/grows_with_data via hop2a>hop2b",

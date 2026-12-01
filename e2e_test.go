@@ -1535,8 +1535,7 @@ type profileEvidence struct {
 			Facts                map[string]any `json:"facts"`
 		} `json:"issues"`
 	} `json:"result"`
-	ResultSHA256 string          `json:"result_sha256"`
-	raw          json.RawMessage `json:"-"`
+	ResultSHA256 string `json:"result_sha256"`
 	resultRaw    json.RawMessage
 }
 
@@ -1551,7 +1550,6 @@ func runProfile(t *testing.T, r *testkit.GitRepo, markers *testkit.Markers, args
 		return r.Git("--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "filter.hostile.clean=", "-c", "filter.hostile.required=false",
 			"status", "--porcelain")
 	}
-	status := safeStatus()
 	// Control: plain git runs the hostile commands, so their absence after
 	// Pyra's run means something.
 	_, _, _ = r.TryGit("status", "--porcelain")
@@ -1565,7 +1563,7 @@ func runProfile(t *testing.T, r *testkit.GitRepo, markers *testkit.Markers, args
 	for _, rel := range strings.Fields(r.Git("ls-files")) {
 		_ = os.Chtimes(filepath.Join(r.Root, rel), old, old)
 	}
-	status = safeStatus()
+	status := safeStatus()
 	before := treeDigest(t, r.Root)
 	markers.Reset()
 	state, tmp := t.TempDir(), t.TempDir()

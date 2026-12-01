@@ -50,7 +50,7 @@ func TestProcessContextKillsRunningGit(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	SetProcessContext(ctx)
-	t.Cleanup(func() { SetProcessContext(nil) })
+	t.Cleanup(ClearProcessContext)
 	start := time.Now()
 	_, err := Runner{Dir: t.TempDir()}.Output("status")
 	if err == nil {
@@ -69,7 +69,7 @@ func TestProcessContextKillsRunningGit(t *testing.T) {
 func TestProcessContextAlsoHonorsTheCallersContext(t *testing.T) {
 	pidFile := slowGit(t)
 	SetProcessContext(context.Background())
-	t.Cleanup(func() { SetProcessContext(nil) })
+	t.Cleanup(ClearProcessContext)
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	start := time.Now()
@@ -112,7 +112,7 @@ func TestProcessContextDoesNotWaitForHeldPipes(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 			defer cancel()
 			SetProcessContext(ctx)
-			t.Cleanup(func() { SetProcessContext(nil) })
+			t.Cleanup(ClearProcessContext)
 			start := time.Now()
 			if _, err := (Runner{Dir: t.TempDir()}).Output("status"); err == nil {
 				t.Fatal("a killed git command succeeded")

@@ -42,11 +42,7 @@ func ResolveAncestors(storeRoot string, targetIDs []string) map[string]string {
 	resolved := make(map[string]string)
 
 	cur := filepath.Dir(abs) // start from parent of storeRoot
-	for {
-		if cur == "/" || cur == "." {
-			break
-		}
-
+	for cur != "/" && cur != "." {
 		if hasOKFConfig(cur) {
 			arts := loadAncestorCorpus(cur)
 			for _, a := range arts {

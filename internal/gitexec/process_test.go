@@ -21,7 +21,7 @@ func TestProcessContextStopsNewGit(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	SetProcessContext(ctx)
-	t.Cleanup(func() { SetProcessContext(nil) })
+	t.Cleanup(ClearProcessContext)
 	if _, err := (Runner{Dir: dir}).Output("rev-parse", "--git-dir"); !errors.Is(err, context.Canceled) {
 		t.Errorf("err = %v, want context.Canceled", err)
 	}
@@ -31,7 +31,7 @@ func TestProcessContextStopsNewGit(t *testing.T) {
 			t.Errorf("Command after the process context ended: err = %v, want context.Canceled", err)
 		}
 	}
-	SetProcessContext(nil)
+	ClearProcessContext()
 	if _, err := (Runner{Dir: dir}).Output("rev-parse", "--git-dir"); err != nil {
 		t.Errorf("with the process context removed: %v", err)
 	}

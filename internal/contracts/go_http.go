@@ -37,7 +37,8 @@ func goProviders(f *fileCtx) []Contract {
 	var out []Contract
 	for _, m := range f.matches("providers") {
 		name, recv, args, call := m.Get("method").Text(), m.Get("recv"), m.Get("args").Children(), m.Get("call")
-		framework, method, pathArg := fw, "", -1
+		framework, method := fw, ""
+		var pathArg int // every case below sets it or skips the match
 		switch {
 		case recv.Text() == "http" && name != "HandleFunc" && name != "Handle":
 			continue // http.Get and friends are client calls
@@ -337,7 +338,8 @@ func goConsumers(f *fileCtx) []Contract {
 		}
 		args, call := m.Get("args").Children(), m.Get("call")
 		var method string
-		urlArg, methodArg := -1, -1
+		var urlArg int // every case below sets it or skips the match
+		methodArg := -1
 		switch name := m.Get("method").Text(); name {
 		case "Get", "Head", "Post":
 			method, urlArg = strings.ToUpper(name), 0

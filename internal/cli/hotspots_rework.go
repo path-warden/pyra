@@ -45,17 +45,17 @@ func runReworkReport(cmd *cobra.Command, root string, window int, jsonOut bool) 
 }
 
 func writeReworkText(w io.Writer, rep gitint.ReworkReport) {
-	fmt.Fprintf(w, "pyra hotspots by module (author %q, rework within %d days)\n", rep.Author, rep.ReworkDays)
+	_, _ = fmt.Fprintf(w, "pyra hotspots by module (author %q, rework within %d days)\n", rep.Author, rep.ReworkDays)
 	if len(rep.Modules) == 0 {
-		fmt.Fprintln(w, "No commits by a matching author in the window.")
+		_, _ = fmt.Fprintln(w, "No commits by a matching author in the window.")
 	} else {
-		fmt.Fprintf(w, "%-32s %8s %8s %8s\n", "module", "commits", "reverted", "reworked")
+		_, _ = fmt.Fprintf(w, "%-32s %8s %8s %8s\n", "module", "commits", "reverted", "reworked")
 		for _, m := range rep.Modules {
-			fmt.Fprintf(w, "%-32s %8d %8d %8d\n", trunc(m.Module, 32), m.Commits, m.Reverted, m.Reworked)
+			_, _ = fmt.Fprintf(w, "%-32s %8d %8d %8d\n", trunc(m.Module, 32), m.Commits, m.Reverted, m.Reworked)
 		}
-		fmt.Fprintf(w, "%-32s %8d %8d %8d\n", "total (each commit once)", rep.Total.Commits, rep.Total.Reverted, rep.Total.Reworked)
+		_, _ = fmt.Fprintf(w, "%-32s %8d %8d %8d\n", "total (each commit once)", rep.Total.Commits, rep.Total.Reverted, rep.Total.Reworked)
 	}
 	if rep.Capped {
-		fmt.Fprintf(w, "History: the last %d commits (raise --window to read more)\n", rep.Window)
+		_, _ = fmt.Fprintf(w, "History: the last %d commits (raise --window to read more)\n", rep.Window)
 	}
 }

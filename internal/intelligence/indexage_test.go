@@ -133,7 +133,7 @@ func TestCallToolWithRefusesBeforeTheTool(t *testing.T) {
 	age(t, root, 2*time.Hour)
 	repo.queries = 0
 	_, err = CallToolWith(ctx, repo, root, spec, args, CallOptions{MaxIndexAge: 3600})
-	refusal(t, err)
+	_ = refusal(t, err)
 	if repo.queries != 0 {
 		t.Errorf("the refused call ran the tool %d time(s)", repo.queries)
 	}

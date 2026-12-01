@@ -77,7 +77,7 @@ func Invoke(ctx context.Context, inv Invocation) {
 	}
 	if res.err != nil {
 		if inv.Debug && inv.Stderr != nil {
-			fmt.Fprintf(inv.Stderr, "pyra hooks run %s --host %s: %v\n", inv.Event, inv.Host, res.err)
+			_, _ = fmt.Fprintf(inv.Stderr, "pyra hooks run %s --host %s: %v\n", inv.Event, inv.Host, res.err)
 		}
 		return
 	}
@@ -86,13 +86,13 @@ func Invoke(ctx context.Context, inv Invocation) {
 	}
 	if _, err := inv.Stdout.Write(res.out); err != nil {
 		if inv.Debug && inv.Stderr != nil {
-			fmt.Fprintf(inv.Stderr, "pyra hooks run %s --host %s: write: %v\n", inv.Event, inv.Host, err)
+			_, _ = fmt.Fprintf(inv.Stderr, "pyra hooks run %s --host %s: write: %v\n", inv.Event, inv.Host, err)
 		}
 		return
 	}
 	// The notice reached the host; only now record it as cited.
 	if err := res.commit(); err != nil && inv.Debug && inv.Stderr != nil {
-		fmt.Fprintf(inv.Stderr, "pyra hooks run %s --host %s: save session state: %v\n", inv.Event, inv.Host, err)
+		_, _ = fmt.Fprintf(inv.Stderr, "pyra hooks run %s --host %s: save session state: %v\n", inv.Event, inv.Host, err)
 	}
 }
 
